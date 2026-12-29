@@ -1,313 +1,221 @@
 # TIC AI Skills Library
 
-### Enterprise AI Agent Skills Management & Orchestration Platform
+<div align="center">
 
-<p align="center">
+### THE INTELLIGENCE LAYER FOR AI AGENTS
 
-**Discover · Collect · Validate · Evaluate · Version · Distribute**
+**Discover expertise. Validate capabilities. Empower agents.**
 
-A centralized intelligence library that empowers Claude Code, OpenAI Codex, and Cursor with reusable, governed, and continuously evaluated AI capabilities.
+A centralized, governed ecosystem for collecting, evaluating, managing and distributing AI Agent Skills.
 
-</p>
+<br/>
 
----
+**CLAUDE CODE · OPENAI CODEX · CURSOR**
 
-## Overview
+<br/>
 
-**TIC AI Skills Library** is an enterprise-grade platform designed to manage the complete lifecycle of AI Agent Skills.
+[Architecture](#-architecture) · [Capabilities](#-capabilities) · [Lifecycle](#-skill-lifecycle) · [Documentation](#-documentation)
 
-It transforms scattered GitHub repositories, vendor capabilities, community contributions, and internal expertise into a centralized, secure, version-controlled knowledge and skills ecosystem.
-
-Instead of allowing AI agents to independently collect and use arbitrary instructions, TIC provides a controlled environment where every skill is inspected, validated, evaluated, approved, and distributed.
-
-### One Library. Multiple AI Agents. Shared Intelligence.
-
-| Agent | Integration |
-|---|---|
-| Claude Code | Skill distribution |
-| OpenAI Codex | Skill distribution |
-| Cursor | Skill distribution |
-
-Provider integrations are managed through independent adapters to ensure flexibility and compatibility.
+</div>
 
 ---
 
-## Core Capabilities
+## The Vision
 
-| Capability | Description |
-|---|---|
-| Skill Discovery | Discover skills from GitHub, official vendors, communities and internal teams. |
-| Automated Collection | Import repositories, individual skill directories and ZIP packages. |
-| Security Inspection | Detect suspicious instructions, scripts, secrets and unsafe dependencies. |
-| License Governance | Validate licensing, attribution and redistribution permissions. |
-| Skill Standardization | Normalize skills into a consistent `SKILL.md` structure. |
-| Version Management | Manage immutable releases using semantic versioning. |
-| Agent Distribution | Deliver approved skills to Claude Code, Codex and Cursor. |
-| Skill Evaluation | Benchmark accuracy, reliability, safety and compatibility. |
-| Knowledge Integration | Connect approved internal knowledge through access-controlled RAG. |
-| Audit & Governance | Track approvals, changes, installations and revocations. |
+AI agents are becoming increasingly capable, but their expertise is often fragmented across repositories, tools, instructions and individual projects.
+
+**TIC AI Skills Library** brings these capabilities together into one controlled ecosystem.
+
+It transforms scattered skills and organizational knowledge into reusable, validated and version-controlled capabilities that can be shared across multiple AI agents.
+
+Our objective is simple:
+
+> Build an ecosystem where AI agents do not just execute tasks — they operate with verified expertise, consistent standards and continuously evaluated capabilities.
 
 ---
 
 ## Architecture
 
-```text
-             TIC AI SKILLS LIBRARY
-                       |
-          +------------+------------+
-          |            |            |
-       GitHub       Official     Community
-          |            |            |
-          +------------+------------+
-                       |
-                SKILL COLLECTOR
-                       |
-                       v
-               QUARANTINE ZONE
-                       |
-          +------------+------------+
-          |            |            |
-       License       Security     Provenance
-       Review         Audit       Validation
-          |            |            |
-          +------------+------------+
-                       |
-                       v
-                SKILL NORMALIZER
-                       |
-                       v
-                 SKILL REGISTRY
-                       |
-          +------------+------------+
-          |            |            |
-       Evaluation   Versioning    Approval
-          |            |            |
-          +------------+------------+
-                       |
-                       v
-                DISTRIBUTION HUB
-                       |
-           +-----------+-----------+
-           |           |           |
-        Claude       Codex       Cursor
+<div align="center">
+
+**THE TIC INTELLIGENCE ECOSYSTEM**
+
+</div>
+
+```mermaid
+flowchart TB
+    A["SKILL SOURCES"]
+    A1["GitHub"]
+    A2["Official Vendors"]
+    A3["Community"]
+    A4["Internal Knowledge"]
+
+    B["COLLECTION ENGINE"]
+    C["QUARANTINE & INSPECTION"]
+    D["GOVERNANCE & VALIDATION"]
+    E["SKILL NORMALIZATION"]
+    F["CENTRAL SKILL REGISTRY"]
+    G["EVALUATION & VERSIONING"]
+    H["DISTRIBUTION HUB"]
+
+    I["Claude Code"]
+    J["OpenAI Codex"]
+    K["Cursor"]
+
+    A --> A1
+    A --> A2
+    A --> A3
+    A --> A4
+    A --> B --> C --> D --> E --> F --> G --> H
+    H --> I
+    H --> J
+    H --> K
 ```
 
 ---
 
-## Skills Ecosystem
+## Capabilities
 
-Skills are organized into specialized domains.
-
-| Domain | Capabilities |
-|---|---|
-| Design & UX | UI/UX, Design Systems, Dashboard Design, Accessibility |
-| Data Analytics | SQL, Python, Statistics, Data Visualization |
-| Software Development | Vue 3, NestJS, TypeScript, API, PostgreSQL |
-| Security Engineering | OWASP, Secure Coding, Vulnerability Analysis |
-| Testing & QA | Unit Testing, Integration Testing, Playwright, Performance |
-| DevOps & Cloud | Docker, AWS, CI/CD, Deployment |
-| AI Engineering | Agent Orchestration, MCP, Prompt Engineering, Evaluation |
-| Business & Operations | Requirements Analysis, Documentation, Process Optimization |
-
----
-
-## Skill Lifecycle Management
-
-Every skill follows a controlled lifecycle:
-
-1. **Discover** – Identify useful skills and trusted sources.
-2. **Collect** – Import the original skill into quarantine.
-3. **Inspect** – Analyze provenance, files, scripts and dependencies.
-4. **Validate** – Review licensing, security and technical quality.
-5. **Normalize** – Standardize the skill structure and metadata.
-6. **Evaluate** – Run benchmark scenarios and compatibility tests.
-7. **Approve** – Obtain the required human approvals.
-8. **Release** – Publish an immutable, versioned package.
-9. **Distribute** – Install approved skills into authorized AI agents.
-10. **Monitor** – Track usage, feedback, performance and security.
-
-No unreviewed skill is automatically trusted or distributed.
+| Domain | Core Capabilities |
+|:--|:--|
+| **Skill Discovery** | GitHub, official sources, community and internal skills |
+| **Collection Engine** | Repository, directory and ZIP ingestion |
+| **Security Intelligence** | Prompt injection, scripts, secrets and dependency inspection |
+| **License Governance** | License identification, attribution and redistribution review |
+| **Skill Standardization** | Canonical `SKILL.md` and metadata validation |
+| **Version Control** | Semantic versioning and immutable releases |
+| **Agent Distribution** | Claude Code, Codex and Cursor adapters |
+| **Evaluation Lab** | Accuracy, reliability, safety and compatibility benchmarks |
+| **Knowledge Integration** | Internal knowledge and access-controlled RAG |
+| **Enterprise Governance** | RBAC, approval workflows, audit and revocation |
 
 ---
 
-## Enterprise Governance
+## Skill Ecosystem
 
-TIC AI Skills Library implements a multi-layer approval model.
+Skills are organized into specialized knowledge domains.
 
-| Review Layer | Responsibility |
-|---|---|
-| Provenance Review | Verify original source and content integrity. |
-| License Review | Confirm usage, modification and redistribution rights. |
-| Security Review | Inspect potentially unsafe instructions and executable files. |
-| Quality Review | Evaluate clarity, correctness and maintainability. |
-| Compatibility Review | Verify behavior across supported AI agents. |
-| Release Approval | Authorize publication and distribution. |
-
-**Security by Design**
-
-- Imported content is treated as untrusted.
-- Third-party scripts are never automatically executed.
-- Repository commits and content hashes are recorded.
-- Unknown licenses block publication.
-- Critical security findings block release.
-- Published versions are immutable.
-- Revoked versions cannot receive new installations.
-- All privileged operations are auditable.
+| Domain | Expertise |
+|:--|:--|
+| 🎨 Design & UX | UI/UX, Design Systems, Dashboard Design, Accessibility |
+| 📊 Data & Analytics | SQL, Python, Statistics, Data Visualization |
+| 💻 Software Engineering | Vue 3, NestJS, TypeScript, API, PostgreSQL |
+| 🛡️ Security Engineering | OWASP, Secure Coding, Vulnerability Analysis |
+| 🧪 Testing & QA | Unit, Integration, E2E, Performance Testing |
+| ☁️ DevOps & Cloud | Docker, AWS, CI/CD, Deployment |
+| 🧠 AI Engineering | Agent Orchestration, MCP, Prompt Engineering, Evaluation |
+| 📋 Business & Operations | Requirements, Documentation, Process Optimization |
 
 ---
 
-## Technology Stack
+## Skill Lifecycle
+
+Every skill follows a governed lifecycle before it becomes available to an AI agent.
+
+```text
+DISCOVER
+   ↓
+COLLECT
+   ↓
+QUARANTINE
+   ↓
+INSPECT & VALIDATE
+   ↓
+NORMALIZE
+   ↓
+EVALUATE
+   ↓
+APPROVE
+   ↓
+VERSION & RELEASE
+   ↓
+DISTRIBUTE
+   ↓
+MONITOR & IMPROVE
+```
+
+**No unverified skill is automatically trusted or distributed.**
+
+---
+
+## Enterprise Security & Governance
+
+Security and governance are built into the entire skill supply chain.
+
+- **Provenance:** Track original sources, commit references and content hashes.
+- **License Compliance:** Validate usage, modification and redistribution permissions.
+- **Security Inspection:** Detect suspicious instructions, unsafe scripts and exposed secrets.
+- **Human Approval:** Separate license, security and release approval responsibilities.
+- **Immutable Releases:** Every published version is traceable and verifiable.
+- **Access Control:** Restrict skills by user, team, project and agent.
+- **Emergency Revocation:** Block compromised or unauthorized skill versions.
+
+---
+
+## Technology Foundation
 
 | Layer | Technology |
-|---|---|
-| Frontend | Vue 3, TypeScript, Vite |
-| UI | Tailwind CSS |
-| State Management | Pinia |
+|:--|:--|
+| Frontend | Vue 3 · TypeScript · Vite |
+| UI System | Tailwind CSS |
 | Backend | NestJS |
 | Database | PostgreSQL |
 | ORM | Prisma |
-| Background Jobs | Redis, BullMQ |
+| Background Jobs | Redis · BullMQ |
 | Realtime | WebSocket |
-| Packaging | ZIP / Immutable Artifacts |
-| Deployment | Docker Compose |
-
-The architecture is modular and provider-neutral, allowing additional AI agents and skill distribution targets to be integrated in the future.
-
----
-
-## Project Structure
-
-```text
-TIC_AI_SKILLS_LIBRARY/
-│
-├── apps/
-│   ├── web/
-│   └── api/
-│
-├── packages/
-│   ├── shared/
-│   ├── skill-schema/
-│   ├── skill-normalizer/
-│   ├── skill-packager/
-│   ├── provider-adapters/
-│   ├── evaluation-engine/
-│   └── security-inspector/
-│
-├── docs/
-├── schemas/
-├── templates/
-├── catalog/
-├── policies/
-├── examples/
-├── scripts/
-│
-├── PROJECT_SPEC.md
-├── IMPLEMENTATION_PLAN.md
-├── DECISIONS.md
-├── docker-compose.yml
-└── README.md
-```
+| Packaging | Immutable Skill Artifacts |
+| Infrastructure | Docker · Docker Compose |
 
 ---
 
 ## Development Roadmap
 
-| Phase | Deliverable | Status |
-|---|---|---|
+| Phase | Milestone | Status |
+|:--:|:--|:--|
 | 01 | Core Platform & Skills Registry | Planned |
-| 02 | GitHub & ZIP Collection Engine | Planned |
+| 02 | GitHub Collection Engine | Planned |
 | 03 | License & Security Governance | Planned |
 | 04 | Skill Standardization | Planned |
 | 05 | Versioning & Release Management | Planned |
 | 06 | Evaluation & Benchmark Lab | Planned |
-| 07 | Claude, Codex & Cursor Integration | Planned |
-| 08 | Enterprise Access & Governance | Planned |
+| 07 | Multi-Agent Distribution | Planned |
+| 08 | Enterprise Governance | Planned |
 | 09 | Internal Knowledge & RAG | Planned |
 | 10 | Continuous Evaluation & Optimization | Planned |
 
 ---
 
-## Getting Started
+## Documentation
 
-### Prerequisites
-
-- Node.js
-- pnpm
-- PostgreSQL
-- Redis
-- Docker
-- Git
-
-### Installation
-
-```bash
-# Clone the repository
-git clone <YOUR_REPOSITORY_URL>
-
-# Enter project directory
-cd TIC_AI_SKILLS_LIBRARY
-
-# Install dependencies
-pnpm install
-
-# Configure environment
-cp .env.example .env
-
-# Start infrastructure
-docker compose up -d
-
-# Run database migrations
-pnpm db:migrate
-
-# Start development
-pnpm dev
-```
-
-> Installation commands will be finalized alongside the implementation of the application foundation.
+| Resource | Description |
+|:--|:--|
+| [Project Specification](PROJECT_SPEC.md) | Complete product and technical requirements |
+| [Architecture](docs/ARCHITECTURE.md) | System architecture and components |
+| [Governance](docs/GOVERNANCE.md) | Approval and governance model |
+| [Evaluation](docs/EVALUATION.md) | Skill testing and benchmarking |
+| [Source Catalog](docs/SOURCE_CATALOG.md) | Recommended skill repositories |
+| [Agent Compatibility](docs/AGENT_COMPATIBILITY.md) | Provider integration matrix |
+| [Operations](docs/OPERATIONS.md) | Operational and incident procedures |
+| [Policies](policies/) | Security, license and distribution policies |
 
 ---
 
-## Important: Skills Are Not Model Training
+## Important
 
-Agent Skills provide reusable instructions, workflows, references and optional scripts.
+**Skills are not model training.**
 
-They do not directly modify the underlying model weights.
+Agent Skills provide reusable instructions, workflows, references and optional scripts. They do not directly modify model weights.
 
-TIC combines:
-
-- Governed Agent Skills.
-- Version-controlled internal knowledge.
-- Retrieval-Augmented Generation (RAG).
-- Evaluation and feedback.
-- Optional future model fine-tuning under a separate governance process.
-
-The objective is to build an ecosystem where AI agents continuously improve their execution capabilities through verified knowledge and measurable performance.
+TIC combines governed skills, version-controlled internal knowledge, retrieval, evaluation and feedback to improve the consistency and quality of AI agent execution.
 
 ---
 
-## Project Documentation
+<div align="center">
 
-| Document | Description |
-|---|---|
-| `PROJECT_SPEC.md` | Complete product and technical specification |
-| `docs/ARCHITECTURE.md` | System architecture |
-| `docs/GOVERNANCE.md` | Approval and governance framework |
-| `docs/EVALUATION.md` | Skill evaluation methodology |
-| `docs/SOURCE_CATALOG.md` | Recommended GitHub sources |
-| `docs/AGENT_COMPATIBILITY.md` | Provider compatibility matrix |
-| `docs/OPERATIONS.md` | Operational and incident procedures |
-| `policies/` | Security, license and distribution policies |
+### ONE LIBRARY. MULTIPLE AGENTS. SHARED INTELLIGENCE.
 
----
+**TIC AI Skills Library**
 
-## Vision
+Part of the TIC AI Product Studio ecosystem.
 
-**Build an intelligent capability ecosystem, not just another AI coding tool.**
-
-TIC AI Skills Library aims to give every AI agent access to the right expertise, trusted knowledge and validated workflows — while keeping humans in control of quality, security and execution.
-
-**One centralized intelligence library. Multiple specialized agents. Continuously improving capabilities.**
-
----
-
-*Part of the TIC AI Product Studio ecosystem.*
+</div>

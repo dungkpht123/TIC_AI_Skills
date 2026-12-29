@@ -1,0 +1,405 @@
+// TIC AI Skills Library. Prisma 7, PostgreSQL 18.
+// Triggers and CHECK constraints live at the end of the first migration, because
+// Prisma Schema Language cannot express them.
+// Enum values match schemas/*.json, so the API, the database and metadata.json agree.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  platform_owner
+  library_admin
+  skill_author
+  license_reviewer
+  security_reviewer
+  domain_reviewer
+  evaluator
+  publisher
+  agent_admin
+  consumer
+  auditor
+}
+
+enum SourceType {
+  github
+  official
+  community
+  internal
+}
+
+enum TrustClass {
+  official
+  curated
+  community
+  internal
+}
+
+enum VerificationStatus {
+  unverified
+  verified
+  stale
+  blocked
+}
+
+enum LifecycleState {
+  draft
+  quarantined
+  review
+  approved
+  published
+  deprecated
+  revoked
+  rejected
+}
+
+enum LicenseStatus {
+  unknown
+  detected
+  review_required
+  approved_internal_use
+  approved_redistribution
+  restricted
+  rejected
+}
+
+enum SecurityStatus {
+  pass
+  pass_with_conditions
+  needs_manual_review
+  fail
+  not_assessed
+}
+
+enum EvaluationStatus {
+  pass
+  fail
+}
+
+enum Risk {
+  low
+  medium
+  high
+  critical
+}
+
+enum Visibility {
+  organization
+  team
+}
+
+enum ImportStatus {
+  completed
+  rejected
+}
+
+enum FileRole {
+  instructions
+  license
+  reference
+  script
+  asset
+  test
+  other
+}
+
+enum ApprovalType {
+  domain
+  publication
+  revocation
+}
+
+enum ApprovalDecision {
+  approved
+  rejected
+}
+
+enum ActorType {
+  user
+  anonymous
+  system
+}
+
+model Team {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  users     User[]
+  skills    Skill[]
+
+  @@map("teams")
+}
+
+model User {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  username           String   @unique
+  fullName           String   @map("full_name")
+  passwordHash       String   @map("password_hash")
+  mustChangePassword Boolean  @default(true) @map("must_change_password")
+  isActive           Boolean  @default(true) @map("is_active")
+  roles              Role[]
+  teamId             String?  @map("team_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  team            Team?            @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  sessions        Session[]
+  imports         ImportJob[]
+  versions        SkillVersion[]
+  licenseReviews  LicenseReview[]
+  securityReviews SecurityReview[]
+  evaluations     Evaluation[]
+  approvals       Approval[]
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+model Session {
+  /// SHA-256 of the token. The token itself is only in the browser's cookie.
+  tokenHash String   @id @map("token_hash")
+  userId    String   @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model SkillSource {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  sourceType         SourceType         @map("source_type")
+  name               String
+  canonicalUrl       String             @unique @map("canonical_url")
+  owner              String?
+  repository         String?
+  defaultRef         String?            @map("default_ref")
+  trustClass         TrustClass         @map("trust_class")
+  enabled            Boolean            @default(true)
+  notes              String?
+  lastVerifiedAt     DateTime?          @map("last_verified_at") @db.Timestamptz(3)
+  verificationStatus VerificationStatus @default(unverified) @map("verification_status")
+  /// Lower case without diacritics. See common/search.ts.
+  searchText         String             @map("search_text")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  imports ImportJob[]
+  skills  Skill[]
+
+  @@map("skill_sources")
+}
+
+model ImportJob {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  sourceId          String       @map("source_id") @db.Uuid
+  submittedById     String       @map("submitted_by") @db.Uuid
+  idempotencyKey    String       @map("idempotency_key")
+  adapter           String
+  requestedRef      String       @map("requested_ref")
+  /// Only a real connector may fill this in. The mock adapter leaves it empty.
+  resolvedCommitSha String?      @map("resolved_commit_sha")
+  sourcePath        String       @map("source_path")
+  status            ImportStatus
+  packageDigest     String?      @map("package_digest")
+  fileCount         Int          @default(0) @map("file_count")
+  errorReport       String[]     @map("error_report")
+  skillVersionId    String?      @unique @map("skill_version_id") @db.Uuid
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt       DateTime?    @map("completed_at") @db.Timestamptz(3)
+
+  source       SkillSource   @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  submittedBy  User          @relation(fields: [submittedById], references: [id], onDelete: Restrict)
+  skillVersion SkillVersion? @relation(fields: [skillVersionId], references: [id], onDelete: Restrict)
+
+  @@unique([submittedById, idempotencyKey])
+  @@index([sourceId])
+  @@map("import_jobs")
+}
+
+model Skill {
+  id               String     @id @default(uuid(7)) @db.Uuid
+  slug             String     @unique
+  displayName      String     @map("display_name")
+  description      String
+  domain           String
+  tags             String[]
+  risk             Risk
+  sourceType       SourceType @map("source_type")
+  /// Empty for skills written inside TIC.
+  sourceId         String?    @map("source_id") @db.Uuid
+  ownerTeamId      String?    @map("owner_team_id") @db.Uuid
+  visibility       Visibility @default(organization)
+  /// The newest published version, otherwise the newest version. Kept by syncCurrentVersion.
+  currentVersionId String?    @unique @map("current_version_id") @db.Uuid
+  searchText       String     @map("search_text")
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  source         SkillSource?   @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  ownerTeam      Team?          @relation(fields: [ownerTeamId], references: [id], onDelete: Restrict)
+  versions       SkillVersion[] @relation("versions")
+  currentVersion SkillVersion?  @relation("current", fields: [currentVersionId], references: [id], onDelete: Restrict)
+
+  @@index([domain])
+  @@index([sourceId])
+  @@map("skills")
+}
+
+model SkillVersion {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  skillId         String         @map("skill_id") @db.Uuid
+  version         String
+  lifecycleState  LifecycleState @default(draft) @map("lifecycle_state")
+  /// SHA-256 over the file manifest. See skills/content.ts.
+  canonicalDigest String         @map("canonical_digest")
+  sourceCommitSha String?        @map("source_commit_sha")
+  sourcePath      String?        @map("source_path")
+  /// metadata.json as it was when the version left draft.
+  metadataJson    Json?          @map("metadata_json")
+  /// Signals from the static inspector. Never a verdict.
+  inspectionJson  Json           @map("inspection_json")
+  changelog       String
+  licenseStatus   LicenseStatus  @default(unknown) @map("license_status")
+  securityStatus  SecurityStatus @default(not_assessed) @map("security_status")
+  createdById     String         @map("created_by") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  submittedAt     DateTime?      @map("submitted_at") @db.Timestamptz(3)
+  publishedAt     DateTime?      @map("published_at") @db.Timestamptz(3)
+
+  skill           Skill            @relation("versions", fields: [skillId], references: [id], onDelete: Restrict)
+  createdBy       User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  currentOf       Skill?           @relation("current")
+  importJob       ImportJob?
+  files           SkillFile[]
+  licenseReviews  LicenseReview[]
+  securityReviews SecurityReview[]
+  evaluations     Evaluation[]
+  approvals       Approval[]
+
+  @@unique([skillId, version])
+  @@unique([canonicalDigest, skillId])
+  @@index([lifecycleState])
+  @@map("skill_versions")
+}
+
+model SkillFile {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  skillVersionId String   @map("skill_version_id") @db.Uuid
+  relativePath   String   @map("relative_path")
+  contentDigest  String   @map("content_digest")
+  fileSize       Int      @map("file_size")
+  mediaType      String   @map("media_type")
+  fileRole       FileRole @map("file_role")
+  /// Inert text. Nothing in this system runs or renders it.
+  content        String
+
+  skillVersion SkillVersion @relation(fields: [skillVersionId], references: [id], onDelete: Restrict)
+
+  @@unique([skillVersionId, relativePath])
+  @@map("skill_files")
+}
+
+model LicenseReview {
+  id                    String        @id @default(uuid(7)) @db.Uuid
+  skillVersionId        String        @map("skill_version_id") @db.Uuid
+  spdxIdentifier        String?       @map("spdx_identifier")
+  evidenceJson          Json          @map("evidence_json")
+  internalUseAllowed    Boolean       @map("internal_use_allowed")
+  modificationAllowed   Boolean       @map("modification_allowed")
+  redistributionAllowed Boolean       @map("redistribution_allowed")
+  attributionRequired   Boolean       @map("attribution_required")
+  noticeRequired        Boolean       @map("notice_required")
+  status                LicenseStatus
+  reviewerId            String        @map("reviewer_id") @db.Uuid
+  rationale             String
+  reviewedAt            DateTime      @default(now()) @map("reviewed_at") @db.Timestamptz(3)
+
+  skillVersion SkillVersion @relation(fields: [skillVersionId], references: [id], onDelete: Restrict)
+  reviewer     User         @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([skillVersionId, id])
+  @@map("license_reviews")
+}
+
+model SecurityReview {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  skillVersionId  String         @map("skill_version_id") @db.Uuid
+  /// The inspector's findings with the reviewer's note on each one.
+  findingsJson    Json           @map("findings_json")
+  severitySummary Json           @map("severity_summary")
+  status          SecurityStatus
+  conditions      String?
+  reviewerId      String         @map("reviewer_id") @db.Uuid
+  rationale       String
+  reviewedAt      DateTime       @default(now()) @map("reviewed_at") @db.Timestamptz(3)
+
+  skillVersion SkillVersion @relation(fields: [skillVersionId], references: [id], onDelete: Restrict)
+  reviewer     User         @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([skillVersionId, id])
+  @@map("security_reviews")
+}
+
+model Evaluation {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  skillVersionId String           @map("skill_version_id") @db.Uuid
+  /// Always "manual" until the Evaluation Lab of phase 6 exists.
+  method         String           @default("manual")
+  scoreJson      Json             @map("score_json")
+  safetyPassed   Boolean          @map("safety_passed")
+  evidence       String
+  status         EvaluationStatus
+  evaluatorId    String           @map("evaluator_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  skillVersion SkillVersion @relation(fields: [skillVersionId], references: [id], onDelete: Restrict)
+  evaluator    User         @relation(fields: [evaluatorId], references: [id], onDelete: Restrict)
+
+  @@index([skillVersionId, id])
+  @@map("evaluations")
+}
+
+model Approval {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  skillVersionId String           @map("skill_version_id") @db.Uuid
+  approvalType   ApprovalType     @map("approval_type")
+  decision       ApprovalDecision
+  /// The exact content this decision is about.
+  digest         String
+  reviewerId     String           @map("reviewer_id") @db.Uuid
+  rationale      String
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  skillVersion SkillVersion @relation(fields: [skillVersionId], references: [id], onDelete: Restrict)
+  reviewer     User         @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([skillVersionId, id])
+  @@map("approvals")
+}
+
+model AuditLog {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  actorType        ActorType @map("actor_type")
+  actorId          String?   @map("actor_id") @db.Uuid
+  actorRoles       Role[]    @map("actor_roles")
+  action           String
+  resourceType     String    @map("resource_type")
+  resourceId       String?   @map("resource_id")
+  metadataRedacted Json      @map("metadata_redacted")
+  correlationId    String    @map("correlation_id")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([resourceType, resourceId])
+  @@index([createdAt])
+  @@index([actorId])
+  @@map("audit_logs")
+}
