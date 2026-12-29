@@ -1,0 +1,29 @@
+{
+  "name": "tic-ai-skills-library-enterprise",
+  "version": "1.0.1",
+  "generated_at": "2026-12-29",
+  "contents": [
+    "CHANGELOG.md",
+    "PROJECT_SPEC.md",
+    "README.md",
+    "catalog/domains.json",
+    "catalog/seed-sources.json",
+    "docs/AGENT_COMPATIBILITY.md",
+    "docs/ARCHITECTURE.md",
+    "docs/EVALUATION.md",
+    "docs/GOVERNANCE.md",
+    "docs/OPERATIONS.md",
+    "docs/SOURCE_CATALOG.md",
+    "examples/sample-skill/SKILL.md",
+    "examples/sample-skill/metadata.json",
+    "policies/DISTRIBUTION_POLICY.md",
+    "policies/LICENSE_POLICY.md",
+    "policies/SECURITY_POLICY.md",
+    "schemas/skill-metadata.schema.json",
+    "schemas/source.schema.json",
+    "scripts/hash_manifest.py",
+    "scripts/validate_skill.py",
+    "templates/skill-template/SKILL.md",
+    "templates/skill-template/metadata.json"
+  ]
+}

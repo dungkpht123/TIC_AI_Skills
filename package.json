@@ -1,0 +1,14 @@
+{
+  "name": "tic-ai-skills-library",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm db:up && pnpm db:migrate && pnpm --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm --filter \"./apps/*\" build",
+    "test": "pnpm db:up && pnpm --filter @tic-skills/api test",
+    "test:e2e": "pnpm db:up && pnpm --filter @tic-skills/api build && pnpm --filter @tic-skills/web test:e2e",
+    "db:up": "docker compose up -d --wait db",
+    "db:migrate": "pnpm --filter @tic-skills/api db:migrate",
+    "db:demo": "pnpm --filter @tic-skills/api db:demo"
+  },
+  "packageManager": "pnpm@11.14.0"
+}

@@ -1,0 +1,132 @@
+[
+  {
+    "sourceType": "official",
+    "name": "Anthropic Skills",
+    "canonicalUrl": "https://github.com/anthropics/skills",
+    "owner": "anthropics",
+    "repository": "skills",
+    "trustClass": "official",
+    "verificationStatus": "unverified",
+    "notes": "Reference source; verify license, current commit and selected skill path."
+  },
+  {
+    "sourceType": "official",
+    "name": "OpenAI Skills",
+    "canonicalUrl": "https://github.com/openai/skills",
+    "owner": "openai",
+    "repository": "skills",
+    "trustClass": "official",
+    "verificationStatus": "unverified",
+    "notes": "Verify current repository status and supported workflow before adoption."
+  },
+  {
+    "sourceType": "official",
+    "name": "Vercel Agent Skills",
+    "canonicalUrl": "https://github.com/vercel-labs/agent-skills",
+    "owner": "vercel-labs",
+    "repository": "agent-skills",
+    "trustClass": "official",
+    "verificationStatus": "unverified",
+    "notes": "Frontend/web engineering skill examples; inspect individual skill."
+  },
+  {
+    "sourceType": "official",
+    "name": "Vercel Skills CLI",
+    "canonicalUrl": "https://github.com/vercel-labs/skills",
+    "owner": "vercel-labs",
+    "repository": "skills",
+    "trustClass": "official",
+    "verificationStatus": "unverified",
+    "notes": "Discovery/install CLI reference; do not bypass TIC approval gates."
+  },
+  {
+    "sourceType": "official",
+    "name": "OWASP Secure Agent Playbook",
+    "canonicalUrl": "https://github.com/OWASP/secure-agent-playbook",
+    "owner": "OWASP",
+    "repository": "secure-agent-playbook",
+    "trustClass": "official",
+    "verificationStatus": "unverified",
+    "notes": "Security guidance candidate; verify exact license and current contents."
+  },
+  {
+    "sourceType": "official",
+    "name": "OWASP Cheat Sheet Series",
+    "canonicalUrl": "https://github.com/OWASP/CheatSheetSeries",
+    "owner": "OWASP",
+    "repository": "CheatSheetSeries",
+    "trustClass": "official",
+    "verificationStatus": "unverified",
+    "notes": "Secure development reference material; review content license and attribution."
+  },
+  {
+    "sourceType": "official",
+    "name": "Semgrep Rules",
+    "canonicalUrl": "https://github.com/semgrep/semgrep-rules",
+    "owner": "semgrep",
+    "repository": "semgrep-rules",
+    "trustClass": "official",
+    "verificationStatus": "unverified",
+    "notes": "Rule repository; review rule-level licensing and tool usage."
+  },
+  {
+    "sourceType": "official",
+    "name": "Trivy",
+    "canonicalUrl": "https://github.com/aquasecurity/trivy",
+    "owner": "aquasecurity",
+    "repository": "trivy",
+    "trustClass": "official",
+    "verificationStatus": "unverified",
+    "notes": "Security scanning tool, not a skill; integrate as a platform tool."
+  },
+  {
+    "sourceType": "official",
+    "name": "Gitleaks",
+    "canonicalUrl": "https://github.com/gitleaks/gitleaks",
+    "owner": "gitleaks",
+    "repository": "gitleaks",
+    "trustClass": "official",
+    "verificationStatus": "unverified",
+    "notes": "Secret scanning tool, not a skill; integrate as a platform tool."
+  },
+  {
+    "sourceType": "official",
+    "name": "Playwright",
+    "canonicalUrl": "https://github.com/microsoft/playwright",
+    "owner": "microsoft",
+    "repository": "playwright",
+    "trustClass": "official",
+    "verificationStatus": "unverified",
+    "notes": "Browser test tool, not a skill; create internal skill wrapper if useful."
+  },
+  {
+    "sourceType": "official",
+    "name": "Lighthouse",
+    "canonicalUrl": "https://github.com/GoogleChrome/lighthouse",
+    "owner": "GoogleChrome",
+    "repository": "lighthouse",
+    "trustClass": "official",
+    "verificationStatus": "unverified",
+    "notes": "Performance audit tool, not a skill; create internal skill wrapper if useful."
+  },
+  {
+    "sourceType": "community",
+    "name": "Awesome Agent Skills",
+    "canonicalUrl": "https://github.com/VoltAgent/awesome-agent-skills",
+    "owner": "VoltAgent",
+    "repository": "awesome-agent-skills",
+    "trustClass": "community",
+    "verificationStatus": "unverified",
+    "notes": "Discovery index only. Every linked repository needs independent review."
+  },
+  {
+    "sourceType": "community",
+    "name": "Agentic Awesome Skills",
+    "canonicalUrl": "https://github.com/skillcreatorai/ai-agent-skills",
+    "owner": "skillcreatorai",
+    "repository": "ai-agent-skills",
+    "trustClass": "community",
+    "verificationStatus": "unverified",
+    "notes": "Community candidate; verify owner, maintenance, license and individual skill."
+  }
+]

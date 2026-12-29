@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+apps/api/src/generated/
+test-results/
+playwright-report/
+*.log

@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TIC Skill Metadata",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "skillId",
+    "displayName",
+    "description",
+    "domain",
+    "source",
+    "license",
+    "lifecycle"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string"
+    },
+    "skillId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 2
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10
+    },
+    "domain": {
+      "type": "string"
+    },
+    "subdomains": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "owner": {
+      "type": "string"
+    },
+    "maintainers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "github",
+            "official",
+            "community",
+            "internal"
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "commitSha": {
+          "type": "string"
+        },
+        "digest": {
+          "type": "string"
+        }
+      }
+    },
+    "license": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "unknown",
+            "detected",
+            "review_required",
+            "approved_internal_use",
+            "approved_redistribution",
+            "restricted",
+            "rejected"
+          ]
+        },
+        "spdx": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "internalUseAllowed": {
+          "type": "boolean"
+        },
+        "modificationAllowed": {
+          "type": "boolean"
+        },
+        "redistributionAllowed": {
+          "type": "boolean"
+        },
+        "attributionRequired": {
+          "type": "boolean"
+        },
+        "noticeRequired": {
+          "type": "boolean"
+        }
+      }
+    },
+    "risk": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "compatibility": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "agent",
+          "status"
+        ],
+        "properties": {
+          "agent": {
+            "enum": [
+              "claude",
+              "codex",
+              "cursor"
+            ]
+          },
+          "status": {
+            "enum": [
+              "verified",
+              "partial",
+              "unsupported",
+              "not_tested"
+            ]
+          },
+          "adapterVersion": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evaluation": {
+      "type": "object"
+    },
+    "lifecycle": {
+      "enum": [
+        "draft",
+        "quarantined",
+        "review",
+        "approved",
+        "published",
+        "deprecated",
+        "revoked",
+        "rejected"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false
+}

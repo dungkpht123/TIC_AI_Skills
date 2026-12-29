@@ -1,0 +1,23 @@
+# PostgreSQL for development and tests. Reachable from this machine only.
+name: tic-skills
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: tic_skills
+      POSTGRES_PASSWORD: tic_skills
+      POSTGRES_DB: tic_skills
+      TZ: UTC
+    ports:
+      - '127.0.0.1:5440:5432'
+    volumes:
+      - db:/var/lib/postgresql
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U tic_skills -d tic_skills']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db:

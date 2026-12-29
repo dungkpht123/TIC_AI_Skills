@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "1.0",
+  "skillId": "example-domain-skill",
+  "displayName": "Example Domain Skill",
+  "description": "A template for a scoped, testable and governed skill.",
+  "domain": "development",
+  "subdomains": [
+    "example"
+  ],
+  "tags": [
+    "template",
+    "internal"
+  ],
+  "owner": "TIC",
+  "maintainers": [],
+  "source": {
+    "type": "internal",
+    "url": null,
+    "repository": null,
+    "path": null,
+    "commitSha": null,
+    "digest": null
+  },
+  "license": {
+    "status": "review_required",
+    "spdx": null,
+    "evidence": [],
+    "internalUseAllowed": false,
+    "modificationAllowed": false,
+    "redistributionAllowed": false,
+    "attributionRequired": false,
+    "noticeRequired": false
+  },
+  "risk": "medium",
+  "compatibility": [
+    {
+      "agent": "claude",
+      "status": "not_tested"
+    },
+    {
+      "agent": "codex",
+      "status": "not_tested"
+    },
+    {
+      "agent": "cursor",
+      "status": "not_tested"
+    }
+  ],
+  "dependencies": [],
+  "evaluation": {
+    "status": "not_assessed"
+  },
+  "lifecycle": "draft",
+  "createdAt": "2026-12-29T00:00:00Z",
+  "updatedAt": "2026-12-29T00:00:00Z"
+}

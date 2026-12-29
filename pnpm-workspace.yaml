@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+
+allowBuilds:
+  '@scarf/scarf': false
+  '@prisma/engines': true
+  prisma: true
+  vue-demi: false

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "1.0",
+  "skillId": "tic-vue3-component-review",
+  "displayName": "TIC Vue 3 Component Review",
+  "description": "Internal example skill for reviewing Vue 3 components.",
+  "domain": "development",
+  "subdomains": [
+    "vue3",
+    "accessibility",
+    "code-review"
+  ],
+  "tags": [
+    "vue3",
+    "internal-example",
+    "review"
+  ],
+  "owner": "TIC",
+  "maintainers": [],
+  "source": {
+    "type": "internal",
+    "url": null,
+    "repository": null,
+    "path": "examples/sample-skill",
+    "commitSha": null,
+    "digest": null
+  },
+  "license": {
+    "status": "review_required",
+    "spdx": null,
+    "evidence": [
+      "Internal example; assign an approved internal license before publishing."
+    ],
+    "internalUseAllowed": false,
+    "modificationAllowed": false,
+    "redistributionAllowed": false,
+    "attributionRequired": false,
+    "noticeRequired": false
+  },
+  "risk": "low",
+  "compatibility": [
+    {
+      "agent": "claude",
+      "status": "not_tested"
+    },
+    {
+      "agent": "codex",
+      "status": "not_tested"
+    },
+    {
+      "agent": "cursor",
+      "status": "not_tested"
+    }
+  ],
+  "dependencies": [],
+  "evaluation": {
+    "status": "not_assessed"
+  },
+  "lifecycle": "draft",
+  "createdAt": "2026-12-29T00:00:00Z",
+  "updatedAt": "2026-12-29T00:00:00Z"
+}

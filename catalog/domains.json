@@ -1,0 +1,97 @@
+[
+  {
+    "id": "design-ux",
+    "label": "Design & UX",
+    "subdomains": [
+      "frontend-design",
+      "design-systems",
+      "dashboard-design",
+      "accessibility",
+      "responsive-design"
+    ]
+  },
+  {
+    "id": "data-analytics",
+    "label": "Data & Analytics",
+    "subdomains": [
+      "sql",
+      "python",
+      "statistics",
+      "visualization",
+      "experimentation",
+      "data-quality"
+    ]
+  },
+  {
+    "id": "development",
+    "label": "Software Development",
+    "subdomains": [
+      "vue3",
+      "nestjs",
+      "typescript",
+      "api-design",
+      "postgresql",
+      "architecture",
+      "refactoring"
+    ]
+  },
+  {
+    "id": "security",
+    "label": "Security Engineering",
+    "subdomains": [
+      "secure-coding",
+      "owasp",
+      "api-security",
+      "sast",
+      "dast",
+      "dependency-audit",
+      "secrets"
+    ]
+  },
+  {
+    "id": "testing-qa",
+    "label": "Testing & QA",
+    "subdomains": [
+      "unit-testing",
+      "integration-testing",
+      "e2e",
+      "accessibility-testing",
+      "performance-testing"
+    ]
+  },
+  {
+    "id": "devops",
+    "label": "DevOps & Platform",
+    "subdomains": [
+      "docker",
+      "aws",
+      "ci-cd",
+      "observability",
+      "deployment",
+      "rollback"
+    ]
+  },
+  {
+    "id": "ai-agent",
+    "label": "AI Agent Engineering",
+    "subdomains": [
+      "orchestration",
+      "mcp",
+      "prompt-design",
+      "evaluation",
+      "context-engineering",
+      "tool-safety"
+    ]
+  },
+  {
+    "id": "business",
+    "label": "Business & Operations",
+    "subdomains": [
+      "requirements",
+      "process-analysis",
+      "reporting",
+      "documentation",
+      "project-management"
+    ]
+  }
+]

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TIC Skill Source",
+  "type": "object",
+  "required": [
+    "sourceType",
+    "name",
+    "canonicalUrl"
+  ],
+  "properties": {
+    "sourceType": {
+      "enum": [
+        "github",
+        "official",
+        "community",
+        "internal"
+      ]
+    },
+    "name": {
+      "type": "string"
+    },
+    "canonicalUrl": {
+      "type": "string",
+      "format": "uri"
+    },
+    "owner": {
+      "type": "string"
+    },
+    "repository": {
+      "type": "string"
+    },
+    "defaultRef": {
+      "type": "string"
+    },
+    "trustClass": {
+      "enum": [
+        "official",
+        "curated",
+        "community",
+        "internal"
+      ]
+    },
+    "lastVerifiedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "verificationStatus": {
+      "enum": [
+        "unverified",
+        "verified",
+        "stale",
+        "blocked"
+      ]
+    }
+  },
+  "additionalProperties": false
+}
