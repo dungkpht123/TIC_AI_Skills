@@ -356,9 +356,12 @@ test('Studio with automatic approval: the person only answers, and the canvas sh
   await expect(author.getByLabel('Yêu cầu')).toBeFocused();
   await author.keyboard.type('Màu xanh');
   await author.keyboard.press('Enter');
-  await expect(nodes).toHaveText([/Yêu cầu.*Màu xanh.*\(xong\)/, /Code Agent.*Đề xuất ghi mau\.css.*\(đang chạy\)/, /qwen-test.*Ollama/, /api-design-review.*Skill.*\(xong\)/, /index\.html.*Đang soạn/, /mau\.css.*Đang soạn/, /Tự động duyệt/, /Ghi vào thư mục/]);
+  await expect(nodes).toHaveText([/Yêu cầu.*Màu xanh.*\(xong\)/, /Code Agent.*Đã ghi mau\.css.*\(đang chạy\)/, /qwen-test.*Ollama/, /api-design-review.*Skill.*\(xong\)/, /index\.html.*Đã sửa.*\(xong\)/, /mau\.css.*File mới.*\(xong\)/, /Tự động duyệt/, /Ghi vào thư mục/]);
+  // The files are on disk while the agent still works.
+  await expect(async () => expect(await author.evaluate(async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle('gioi-thieu')).getFileHandle('mau.css').then(() => true, () => false))).toBe(true)).toPass({ timeout: 2500, intervals: [100] });
+  await expect(nodes.filter({ hasText: 'Code Agent' })).toContainText('(đang chạy)');
   await shot(author, 'flow-running');
-  await expect(author.getByRole('status')).toContainText('Đã ghi 2 file vào thư mục gioi-thieu.');
+  await expect(author.getByRole('status')).toContainText(/Đã ghi [12] file vào thư mục gioi-thieu\./);
   await expect(nodes.filter({ hasText: '(xong)' })).toHaveCount(8);
   await shot(author, 'flow-done');
   expect(await author.evaluate(async () => {

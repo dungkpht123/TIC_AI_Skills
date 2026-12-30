@@ -173,7 +173,7 @@ Trạng thái "Đề xuất" nghĩa là đã triển khai trong Phase 1 và ch�
 **Trạng thái:** Đã duyệt, theo yêu cầu của người dùng ngày 30/12/2026. Thay phần "dừng chờ duyệt" của ADR-020 khi mục này bật
 **Quyết định:**
 - Mỗi dự án có công tắc "Tự động duyệt" (`studio_projects.auto_accept`). Để trống nghĩa là: bật với admin duy nhất (ADR-022), tắt với mọi người khác.
-- Khi bật, máy chủ nhận mọi thay đổi ngay khi Agent xong, cùng cách kiểm tra xung đột như khi bấm tay. File đã bị sửa trong lúc Agent làm thì vẫn chờ chủ dự án. Audit log ghi `automatic: true`.
+- Khi bật, máy chủ nhận từng file ngay khi Agent ghi xong file đó, và trình duyệt ghi luôn vào thư mục, không đợi hết lượt chạy. Lượt bị dừng, lỗi hoặc quá giờ vẫn giữ các file đã sinh; Hoàn tác được từng file sau khi lượt chạy kết thúc. Máy chủ dùng cùng cách kiểm tra xung đột như khi bấm tay. File đã bị sửa trong lúc Agent làm thì vẫn chờ chủ dự án. Audit log ghi `automatic: true`.
 - Trình duyệt tự ghi vào thư mục chỉ khi người dùng đã cho phép ghi. Trình duyệt hỏi quyền này lúc giao việc. File vừa đổi trên máy không bị ghi đè. Nút Hoàn tác trả lại cả file trên máy.
 - Quy trình code trong Automation chỉ tự nhận khi test đạt. Test hỏng luôn chờ người xem. Quy trình vẫn không ghi vào thư mục, commit hay push.
 - Agent hỏi qua công cụ `ask_owner`, câu trả lời là yêu cầu kế tiếp. Việc tự động không có công cụ này vì không có ai chờ để trả lời.

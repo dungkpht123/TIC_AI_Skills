@@ -134,7 +134,7 @@ test('with automatic acceptance nothing waits, except a file that somebody chang
 
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
-  model.turns.splice(0, Infinity, { tools: [{ name: 'write_file', input: { path: 'src/products.ts', content: 'AI\n' } }, { name: 'write_file', input: { path: 'khac.txt', content: 'x\n' } }] }, { after: held, text: 'Xong.' });
+  model.turns.splice(0, Infinity, { tools: [{ name: 'read_file', input: { path: 'src/products.ts' } }] }, { after: held, tools: [{ name: 'write_file', input: { path: 'src/products.ts', content: 'AI\n' } }, { name: 'write_file', input: { path: 'khac.txt', content: 'x\n' } }] }, { text: 'Xong.' });
   const started = await author.post(`/studio/projects/${id}/runs`, { agentId: agents.code, request: 'Sửa' });
   while (!(await author.get(`/studio/runs/${started.id}`)).steps.length) await sleep(20);
   await author.post(`/studio/projects/${id}/files`, { files: [{ path: 'src/products.ts', content: 'sửa tay\n' }] });
@@ -143,6 +143,61 @@ test('with automatic acceptance nothing waits, except a file that somebody chang
   assert.deepEqual(changes.map((change: any) => [change.path, change.decision]), [['khac.txt', 'accepted'], ['src/products.ts', 'proposed']]);
   assert.equal((await author.get(`/studio/projects/${id}/file?path=src/products.ts`)).content, 'sửa tay\n');
   await author.refused(409, 'FILE_CHANGED', 'POST', `/studio/changes/${changes[1].id}/decision`, { accept: true });
+});
+
+test('with automatic acceptance each file is there while the agent still works, and stays when the run stops', async () => {
+  const id = await connect();
+  await author.ok('PATCH', `/studio/projects/${id}`, { autoAccept: true });
+  const write = (path: string, content: string) => ({ tools: [{ name: 'write_file', input: { path, content } }] });
+  const gates = Array.from({ length: 3 }, () => { let open = () => {}; const wait = new Promise<void>((resolve) => { open = resolve; }); return { wait, open: () => open() }; });
+  model.turns.splice(0, Infinity, write('a.html', 'một\n'), { after: gates[0]!.wait, ...write('a.html', 'hai\n') }, { ...write('README.md', 'AI\n') }, { ...write('tam.txt', 'x\n') },
+    { after: gates[1]!.wait, tools: [{ name: 'delete_file', input: { path: 'tam.txt' } }, { name: 'write_file', input: { path: 'README.md', content: files[2]!.content } }] }, { after: gates[2]!.wait, text: 'Muộn.' });
+  const { id: runId } = await author.post(`/studio/projects/${id}/runs`, { agentId: agents.code, request: 'Làm trang' });
+  const at = async (steps: number) => { for (let tries = 0; tries < 400; tries++) { const run = await author.get(`/studio/runs/${runId}`); if (run.steps.length === steps) return run; await sleep(25); } throw new Error(`No step ${steps}`); };
+  const content = async (path: string) => (await author.get(`/studio/projects/${id}/file?path=${path}`)).content;
+
+  const first = await at(1);
+  assert.deepEqual([first.status, first.steps, first.changes.map((change: any) => [change.path, change.decision])], ['running', ['Đã ghi a.html'], [['a.html', 'accepted']]]);
+  assert.equal(await content('a.html'), 'một\n');
+  // The browser has it on disk before the agent goes on.
+  await author.post(`/studio/projects/${id}/written`, { files: [{ path: 'a.html', digest: sha('một\n') }] });
+  assert.equal((await states(id))['a.html'], 'same');
+  await author.refused(409, 'RUN_ACTIVE', 'POST', `/studio/changes/${first.changes[0].id}/decision`, { accept: false });
+
+  gates[0]!.open();
+  assert.deepEqual((await at(4)).changes.map((change: any) => change.path), ['README.md', 'a.html', 'tam.txt']);
+  assert.deepEqual([await content('a.html'), await content('README.md')], ['hai\n', 'AI\n']);
+  assert.equal((await states(id))['a.html'], 'modified');
+  // What the agent takes back is no change any more.
+  gates[1]!.open();
+  assert.deepEqual((await at(6)).changes.map((change: any) => [change.id, change.path]), [[first.changes[0].id, 'a.html']]);
+  assert.deepEqual([(await states(id))['tam.txt'], (await states(id))['README.md']], [undefined, 'same']);
+
+  await author.post(`/studio/runs/${runId}/cancel`);
+  gates[2]!.open();
+  const stopped = await finished(runId);
+  assert.deepEqual([stopped.status, stopped.changes.map((change: any) => change.decision)], ['cancelled', ['accepted']]);
+  assert.equal(await content('a.html'), 'hai\n');
+  await ask(id, [{ text: 'Tiếp.' }], 'code', 'Làm tiếp');
+  assert.match(model.requests[0]!.body.messages[0].content, /Làm trang\nAnswer: none, the run was stopped[\s\S]*a\.html: accepted/);
+  await author.post(`/studio/changes/${stopped.changes[0].id}/decision`, { accept: false });
+  assert.equal((await states(id))['a.html'], 'deleted');
+});
+
+test('switching automatic acceptance off during a run leaves the next files to the owner', async () => {
+  const id = await connect();
+  await author.ok('PATCH', `/studio/projects/${id}`, { autoAccept: true });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const write = (path: string, content: string) => ({ name: 'write_file', input: { path, content } });
+  model.turns.splice(0, Infinity, { tools: [write('a.txt', '1\n'), write('b.txt', '1\n')] }, { after: held, tools: [write('b.txt', '2\n'), write('c.txt', '1\n')] }, { text: 'Xong.' });
+  const { id: runId } = await author.post(`/studio/projects/${id}/runs`, { agentId: agents.code, request: 'Làm' });
+  while ((await author.get(`/studio/runs/${runId}`)).steps.length < 2) await sleep(20);
+  await author.ok('PATCH', `/studio/projects/${id}`, { autoAccept: false });
+  release();
+  const { changes } = await finished(runId);
+  assert.deepEqual(changes.map((change: any) => [change.path, change.decision]), [['a.txt', 'accepted'], ['b.txt', 'proposed'], ['c.txt', 'proposed']]);
+  assert.deepEqual(Object.keys(await states(id)).filter((path) => path.endsWith('.txt')), ['a.txt']);
 });
 
 test('an agent that needs an answer asks, and the next request brings it', async () => {

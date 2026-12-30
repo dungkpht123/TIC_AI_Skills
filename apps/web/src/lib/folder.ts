@@ -120,6 +120,8 @@ async function readText(root: FileSystemDirectoryHandle, path: string): Promise<
 }
 const sha256 = async (text: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 
+/** What this page wrote last. The agent can change a file again before the server knows that the earlier text is on disk. */
+const ours = new Map<string, string | null>();
 /** Writes the accepted files. One that changed on disk since it was read is left alone and reported. */
 export async function writeBack(projectId: string, folder: FileSystemDirectoryHandle): Promise<{ written: string[]; conflicts: string[]; failed: string[] }> {
   const files = await api<Unwritten[]>('GET', `/studio/projects/${projectId}/unwritten`);
@@ -129,7 +131,8 @@ export async function writeBack(projectId: string, folder: FileSystemDirectoryHa
     try {
       const now = await readText(folder, path);
       if (now !== content) {
-        if (now !== diskContent) { result.conflicts.push(path); continue; }
+        const key = `${projectId}/${path}`;
+        if (now !== diskContent && !(ours.has(key) && ours.get(key) === now)) { result.conflicts.push(path); continue; }
         const [parent, name] = await parentOf(folder, path, content !== null);
         if (content === null) await parent.removeEntry(name);
         else {
@@ -138,6 +141,7 @@ export async function writeBack(projectId: string, folder: FileSystemDirectoryHa
           await stream.write(content);
           await stream.close();
         }
+        ours.set(key, content);
       }
       result.written.push(path);
       report.push({ path, digest: content === null ? null : await sha256(content) });

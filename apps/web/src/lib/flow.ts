@@ -29,17 +29,18 @@ export function runFlow({ run, agentName, model, provider, lasted, isAutomatic, 
   const changes: any[] = run?.changes ?? [];
   const waiting = changes.filter((change) => change.decision === 'proposed').length;
   const accepted = changes.filter((change) => change.decision === 'accepted').length;
-  const isDone = state === 'ok';
+  const isDone = state === 'ok' || (state === 'bad' && changes.length > 0);
   const doing = run?.steps.at(-1);
 
-  let files: FlowNode[];
-  if (state === 'running') {
-    const paths = [...new Set<string>(run.steps.flatMap((step: string) => /^Đề xuất (?:sửa|ghi|xoá) (.+)$/.exec(step)?.[1] ?? []))];
-    files = paths.map((path) => ({ id: `file:${path}`, icon: 'files', title: nameOf(path), detail: 'Đang soạn', state: 'running' }));
-  } else files = changes.map((change) => ({
+  // With automatic approval the files are there while the agent still works, and stay when it is stopped.
+  let files: FlowNode[] = changes.map((change) => ({
     id: `change:${change.id}`, icon: 'files', title: nameOf(change.path), canPick: true, detail: { added: 'File mới', modified: 'Đã sửa', deleted: 'Đã xoá' }[change.kind as string],
     ...({ proposed: { state: 'wait', mark: 'Chờ duyệt' }, accepted: { state: 'ok' }, rejected: { state: 'idle', mark: 'Đã bỏ' } } as const)[change.decision as 'proposed'],
   }));
+  if (state === 'running') {
+    const paths = [...new Set<string>(run.steps.flatMap((step: string) => /^Đề xuất (?:sửa|ghi|xoá) (.+)$/.exec(step)?.[1] ?? []))];
+    files.push(...paths.map((path): FlowNode => ({ id: `file:${path}`, icon: 'files', title: nameOf(path), detail: 'Đang soạn', state: 'running' })));
+  }
   if (files.length > MOST) files = [...files.slice(0, MOST - 1), { id: 'files', icon: 'files', title: `${files.length - MOST + 1} file khác`, state: files.slice(MOST - 1).some((file) => file.state === 'wait') ? 'wait' : files.at(-1)!.state }];
   if (run?.question) files.push({ id: 'question', icon: 'chat', title: 'AI cần bạn trả lời', detail: 'Bấm để trả lời', state: 'wait', canPick: true });
   else if (!files.length) files = [isDone ? { id: 'answer', icon: 'chat', title: 'Câu trả lời', detail: 'Không sửa file nào', state: 'ok', canPick: true } : { id: 'files', icon: 'files', title: 'File thay đổi', state: 'idle' }];
@@ -49,8 +50,8 @@ export function runFlow({ run, agentName, model, provider, lasted, isAutomatic, 
     [{ id: 'agent', icon: 'stars', title: agentName, detail: state === 'running' ? doing ?? 'Đang suy nghĩ' : run?.error ?? (run?.status === 'cancelled' ? 'Đã dừng' : run ? `Xong sau ${lasted}` : 'Chưa chạy'), state, uses: toolsOf(model, provider, run?.steps ?? [], state) }],
     files,
     ...(isDone && !changes.length ? [] : [
-      [{ id: 'review', icon: 'check', title: isAutomatic ? 'Tự động duyệt' : 'Bạn duyệt', detail: changes.length ? `${changes.length - waiting}/${changes.length} file` : undefined, state: !isDone ? 'idle' : waiting ? 'wait' : 'ok' }],
-      [{ id: 'folder', icon: 'folder', title: 'Ghi vào thư mục', ...(isDone && !waiting && unwritten ? { detail: `Bấm để ghi ${unwritten} file`, state: 'wait', canPick: true } : { state: isDone && !waiting && accepted ? 'ok' : 'idle' }) }],
+      [{ id: 'review', icon: 'check', title: isAutomatic ? 'Tự động duyệt' : 'Bạn duyệt', detail: changes.length ? `${changes.length - waiting}/${changes.length} file` : undefined, state: waiting && state !== 'running' ? 'wait' : isDone || accepted ? 'ok' : 'idle' }],
+      [{ id: 'folder', icon: 'folder', title: 'Ghi vào thư mục', ...(isDone && !waiting && unwritten ? { detail: `Bấm để ghi ${unwritten} file`, state: 'wait', canPick: true } : { state: waiting || !accepted ? 'idle' : unwritten ? 'running' : 'ok' }) }],
     ] satisfies FlowNode[][]),
   ];
 }

@@ -55,7 +55,7 @@ Migration đã chạy thì không sửa nữa; mọi thay đổi database là m�
 2. Đăng nhập bằng `owner` hoặc `agentadmin`, mở AI Sources: bật nguồn, mở chi tiết nhà cung cấp, bấm **Sửa ID** để điền hoặc cập nhật ID của model đã có; ID Ollama phải khớp với `ollama list`. Bấm **Kiểm tra** ở model được hỗ trợ, rồi phân công model chính cho Agent.
 3. Đăng nhập bằng tài khoản có vai trò Skill Author, Agent Admin hoặc Platform Owner, mở Development Studio bằng Chrome hoặc Edge và bấm **Kết nối thư mục**.
 
-Công tắc **Tự động duyệt** nằm trên ô nhập yêu cầu. Khi bật, thay đổi của AI được nhận ngay và ghi vào thư mục nếu trình duyệt đã được phép ghi; tắt thì duyệt từng file như cũ. Với `SOLO_ADMIN=true`, công tắc bật sẵn cho admin (ADR-025).
+Công tắc **Tự động duyệt** nằm trên ô nhập yêu cầu. Khi bật, từng file AI sinh ra được nhận ngay trong lúc chạy và ghi vào thư mục nếu trang đang mở và trình duyệt đã được phép ghi; tắt thì duyệt từng file như cũ. Với `SOLO_ADMIN=true`, công tắc bật sẵn cho admin (ADR-025).
 
 Development Studio hiện gọi được Claude và Ollama. OpenAI/GPT-5 có thể lưu model ID trong danh mục, nhưng chưa thể chạy trong Studio cho đến khi có adapter OpenAI.
 

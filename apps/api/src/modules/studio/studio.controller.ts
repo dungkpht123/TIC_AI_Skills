@@ -205,9 +205,10 @@ export class StudioController {
   @Post('changes/:id/decision') @Allow('studio.use')
   @HttpCode(200)
   async decision(@Id() id: string, @Body() { accept }: DecisionDto) {
-    const { run: { projectId } } = found(await this.db.studioChange.findFirst({ where: { id, run: { project: { ownerId: currentUser().id } } }, include: { run: true } }));
+    const { runId, run: { projectId } } = found(await this.db.studioChange.findFirst({ where: { id, run: { project: { ownerId: currentUser().id } } }, include: { run: true } }));
     return this.db.$transaction(async (tx) => {
       await this.idle(tx, projectId);
+      if (await tx.studioRun.count({ where: { id: runId, status: 'running' } })) fail(409, 'RUN_ACTIVE', 'Agent còn đang làm. Hãy đợi xong hoặc bấm dừng trước.');
       const change = await tx.studioChange.findUniqueOrThrow({ where: { id } });
       if (!(await decide(tx, projectId, change, accept))) fail(409, 'FILE_CHANGED', `${change.path} đã thay đổi sau khi Agent đọc. Hãy giao lại việc này.`);
       return { id, path: change.path, decision: accept ? 'accepted' : 'rejected' };

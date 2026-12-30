@@ -65,9 +65,11 @@ export class Workspace {
     return 'Deleted.';
   }
 
+  isWrite(name: string): boolean { return writeTools.some((tool) => tool.name === name); }
+  change(path: string): Change { return { path, before: this.original.get(path) ?? null, after: this.files.get(path) ?? null }; }
   changes(): Change[] {
     return [...new Set([...this.original.keys(), ...this.files.keys()])].sort()
-      .map((path) => ({ path, before: this.original.get(path) ?? null, after: this.files.get(path) ?? null }))
+      .map((path) => this.change(path))
       .filter(({ before, after }) => before !== after);
   }
 

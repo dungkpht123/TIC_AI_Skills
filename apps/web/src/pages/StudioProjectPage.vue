@@ -147,7 +147,14 @@ const timer = window.setInterval(async () => {
   if (!running.value || isPolling) return;
   isPolling = true;
   try {
-    const run = await api('GET', `/studio/runs/${running.value.id}`);
+    const { id: runId, steps } = running.value;
+    let run = await api('GET', `/studio/runs/${runId}`);
+    if (run.status === 'running' && isAutomatic.value && run.changes.length && run.steps.length !== steps.length) {
+      // A new file: it goes to disk now, not at the end. The run may be over when that is done.
+      await reload();
+      await writeAlone();
+      run = await api('GET', `/studio/runs/${runId}`);
+    }
     if (run.status === 'running') project.value = { ...project.value, runs: project.value.runs.map((item: any) => (item.id === run.id ? run : item)) };
     else {
       await reload();
