@@ -95,11 +95,26 @@ test('a failed test goes back to the agent, and the owner gets one change to dec
   await manager.refused(422, 'NOT_RUNNING', 'POST', `/automation/workflows/${id}/code-runs`, { ...body, requestKey: randomUUID() });
 });
 
+test('with automatic acceptance a passed test is enough, a failed one still waits', { timeout: 300_000 }, async () => {
+  const { id, project } = await live('Tự duyệt', { setup: null, test: 'cat dat.txt', maxFixes: 0 });
+  await manager.ok('PATCH', `/studio/projects/${project}`, { autoAccept: true });
+  const files = async () => (await manager.get(`/studio/projects/${project}`)).files.map((file: any) => file.path);
+  say(write('khac.txt', 'x\n'), { text: 'Xong.' });
+  const failed = await ended(id, await give(id, 'Ghi sai tên.'));
+  assert.deepEqual([failed.status, failed.checksOk, (await files()).includes('khac.txt')], ['review', false, false]);
+  const [change] = (await manager.get(`/studio/projects/${project}`)).runs.at(-1).changes;
+  await manager.post(`/studio/changes/${change.id}/decision`, { accept: false });
+  say(write('dat.txt', 'dat\n'), { text: 'Xong.' });
+  const passed = await ended(id, await give(id, 'Ghi đúng tên.'));
+  assert.deepEqual([passed.status, passed.error, passed.agent.model, passed.agent.changedFiles, (await files()).includes('dat.txt')], ['passed', null, 'claude-opus-5-6', 1, true]);
+});
+
 test('the agent gets no more tries than approved, and a broken setup stops the job', { timeout: 300_000 }, async () => {
   const [stubborn, broken] = await Promise.all([live('Không sửa nổi', { setup: null, test: 'cat dem.txt; exit 1', maxFixes: 1 }), live('Chuẩn bị hỏng', { setup: 'echo thieu-goi; exit 7', test: 'true' })]);
   say(write('dem.txt', 'lan-1\n'), { text: 'Xong.' }, write('dem.txt', 'lan-2\n'), { text: 'Xong.' });
   const first = await ended(stubborn.id, await give(stubborn.id, 'Ghi số đếm.'));
-  assert.deepEqual([first.status, first.checksOk, first.fixes, first.checks.length, await output(first, 0), await output(first, 1)], ['review', false, 1, 2, 'lan-1', 'lan-2']);
+  assert.deepEqual([first.status, first.error, first.checksOk, first.fixes, first.checks.length], ['review', null, false, 1, 2]);
+  assert.deepEqual([await output(first, 0), await output(first, 1)], ['lan-1', 'lan-2']);
   assert.equal(model.requests.length, 4);
   say(write('a.txt', 'a\n'), { text: 'Xong.' });
   const second = await ended(broken.id, await give(broken.id, 'Ghi a.'));

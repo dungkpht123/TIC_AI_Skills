@@ -1,41 +1,76 @@
 @import 'tailwindcss';
+@import '@fontsource/be-vietnam-pro/400.css';
+@import '@fontsource/be-vietnam-pro/500.css';
+@import '@fontsource/be-vietnam-pro/600.css';
 
+/* Every bright colour is a signal: violet can be pressed, green passed, amber waits, red is blocked. */
 @theme {
-  --color-page: #0a0c1b;
-  --color-panel: #11142a;
-  --color-raised: #1b1f3d;
-  --color-line: #2a2f55;
-  --color-ink: #eef0ff;
-  --color-soft: #a3a9cc;
-  --color-brand: #6d5df6;
-  --color-brand-2: #5b86ff;
-  --color-ok: #3ddc97;
-  --color-warn: #ffc163;
-  --color-bad: #ff7d8c;
-  --font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --color-side: #14151d;
+  --color-page: #101117;
+  --color-panel: #15161e;
+  --color-raised: #242632;
+  --color-line: #2f3140;
+  --color-ink: #e8e9f2;
+  --color-soft: #9b9eb2;
+  --color-brand: #b8a1ff;
+  --color-brand-2: #8e71f8;
+  --color-action: #7759e8;
+  --color-chosen: #28233e;
+  --color-ok: #58d9ab;
+  --color-warn: #fab67c;
+  --color-bad: #ff919c;
+  --font-sans: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
 }
 
 @layer base {
   body { @apply bg-page text-ink font-sans text-sm antialiased; }
-  h1 { @apply text-2xl font-bold tracking-tight; }
+  h1 { @apply text-[1.75rem] leading-tight font-semibold tracking-tight; }
   h2 { @apply text-base font-semibold; }
+  b { @apply font-semibold; }
   button, select, summary { cursor: pointer; }
   button:disabled { @apply cursor-not-allowed opacity-50; }
-  :focus-visible { outline: 2px solid var(--color-brand-2); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
 }
 @layer components {
-  .panel { @apply rounded-xl border border-line bg-panel; }
-  .btn-main { @apply btn border-transparent bg-linear-to-r from-[#6a4ff0] to-[#4169e8] text-white hover:brightness-110; }
-  .btn-bad { @apply btn border-bad/40 text-bad hover:border-bad; }
-  .field { @apply w-full rounded-lg border border-line bg-page px-3 py-2 text-ink placeholder:text-soft/70; }
+  .panel { @apply rounded-lg border border-line bg-panel; }
+  .btn-main { @apply btn border-transparent bg-action font-semibold text-white hover:bg-[#8468ee]; }
+  .btn-bad { @apply btn border-bad/40 bg-transparent text-bad hover:border-bad; }
+  .field { @apply w-full rounded-md border border-line bg-page px-3 py-2 text-ink placeholder:text-soft/80; }
   .label { @apply mb-1 block font-medium text-soft; }
   .table { @apply w-full text-left; }
   .table th { @apply border-b border-line px-4 py-3 font-medium whitespace-nowrap text-soft; }
   .table td { @apply border-b border-line/50 px-4 py-3 align-top; }
   .table tr:last-child td { @apply border-0; }
-  .link { @apply font-medium text-[#9db4ff] hover:underline; }
+  .link { @apply font-medium text-brand hover:underline; }
+
+  /* A state, shown as a signal lamp with its name. */
+  .lamp { @apply inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap; }
+  .lamp::before { content: ''; @apply size-2 shrink-0 rounded-full bg-current; }
+
+  /* The inspection line: stations in their real order. Upright when its box is narrow. */
+  .line-box { container-type: inline-size; }
+  .line { display: grid; }
+  .line > li { --lamp: var(--color-line); position: relative; min-width: 0; padding: 0 0 1.25rem 2rem; }
+  .line > li:last-child { padding-bottom: 0; }
+  .line > li::before { content: ''; position: absolute; z-index: 1; left: 0; top: 0.2rem; width: 1rem; height: 1rem; border: 3px solid var(--lamp); border-radius: 50%; background: var(--color-panel); }
+  .line > li:not(:last-child)::after { content: ''; position: absolute; left: calc(0.5rem - 1px); top: 1.2rem; bottom: -0.2rem; width: 2px; background: var(--color-line); }
+  .line > li[data-lamp='ok'] { --lamp: var(--color-ok); }
+  .line > li[data-lamp='wait'] { --lamp: var(--color-warn); }
+  .line > li[data-lamp='ok']::before, .line > li[data-lamp='wait']::before { background: var(--lamp); }
+  .line > li[data-lamp='ok']:not(:last-child)::after { background: var(--color-ok); }
+  .line > li[data-moving]:not(:last-child)::after { background: repeating-linear-gradient(to bottom, var(--color-brand) 0 8px, var(--color-line) 8px 16px); background-size: 2px 16px; animation: line-down 0.6s linear infinite; }
+  @container (min-width: 44rem) {
+    .line { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+    .line > li, .line > li:last-child { padding: 1.75rem 1rem 0 0; }
+    .line > li::before { top: 0; }
+    .line > li:not(:last-child)::after { left: 1rem; right: 0; top: calc(0.5rem - 1px); bottom: auto; width: auto; height: 2px; }
+    .line > li[data-moving]:not(:last-child)::after { background: repeating-linear-gradient(to right, var(--color-brand) 0 8px, var(--color-line) 8px 16px); background-size: 16px 2px; animation-name: line-right; }
+  }
 }
+@keyframes line-right { to { background-position: 16px 0; } }
+@keyframes line-down { to { background-position: 0 16px; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-raised px-4 py-2 font-medium whitespace-nowrap transition-colors hover:border-brand-2;
+  @apply inline-flex items-center justify-center gap-2 rounded-md border border-line bg-raised px-4 py-2 font-medium whitespace-nowrap transition-colors hover:border-brand;
 }

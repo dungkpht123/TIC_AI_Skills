@@ -32,7 +32,7 @@ test('each role reaches exactly its own routes', async () => {
   const sources = ['POST /sources', 'PATCH /sources/{id}', 'POST /sources/{id}/verify'];
   const ai = ['POST /ai/providers', 'PATCH /ai/providers/{id}', 'POST /ai/providers/{id}/models', 'PATCH /ai/models/{id}', 'PATCH /ai/agents/{id}', 'POST /ai/models/{id}/check'];
   const studio = ['GET /studio/rules', 'GET /studio/projects', 'POST /studio/projects', 'GET /studio/projects/{id}', 'PATCH /studio/projects/{id}', 'DELETE /studio/projects/{id}', 'POST /studio/projects/{id}/files', 'GET /studio/projects/{id}/file',
-    'GET /studio/projects/{id}/unwritten', 'POST /studio/projects/{id}/written', 'GET /studio/projects/{id}/export', 'POST /studio/projects/{id}/runs', 'GET /studio/runs/{id}', 'POST /studio/runs/{id}/cancel', 'GET /studio/changes/{id}', 'POST /studio/changes/{id}/decision'];
+    'GET /studio/projects/{id}/search', 'GET /studio/projects/{id}/unwritten', 'POST /studio/projects/{id}/written', 'GET /studio/projects/{id}/export', 'POST /studio/projects/{id}/runs', 'GET /studio/runs/{id}', 'POST /studio/runs/{id}/cancel', 'GET /studio/changes/{id}', 'POST /studio/changes/{id}/decision'];
   const automation = ['GET /automation/status', 'GET /automation/people', 'GET /automation/connections', 'GET /automation/catalog', 'GET /automation/workflows', 'POST /automation/workflows', 'GET /automation/workflows/{id}', 'PATCH /automation/workflows/{id}',
     'POST /automation/workflows/{id}/revisions', 'POST /automation/workflows/{id}/review-request', 'POST /automation/revisions/{id}/tests', 'GET /automation/tests/{id}', 'GET /automation/revisions/{id}/export', 'POST /automation/workflows/{id}/pause',
     'GET /automation/workflows/{id}/executions', 'GET /automation/operations/{id}',

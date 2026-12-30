@@ -37,7 +37,12 @@ export class CodeRunsController {
   @Get('workflows/:id/code-runs') @Allow('automation.use')
   async list(@Id() id: string) {
     await this.workflows.own(id);
-    return this.db.automationCodeRun.findMany({ where: { workflowId: id }, orderBy: { id: 'desc' }, take: 20, select: { ...runShown, checks: { orderBy: { id: 'asc' }, select: { id: true, status: true, createdAt: true, finishedAt: true } } } });
+    const jobs = await this.db.automationCodeRun.findMany({ where: { workflowId: id }, orderBy: { id: 'desc' }, take: 20, select: { ...runShown, checks: { orderBy: { id: 'asc' }, select: { id: true, status: true, createdAt: true, finishedAt: true } } } });
+    const runs = await this.db.studioRun.findMany({ where: { id: { in: jobs.flatMap(({ studioRunId }) => studioRunId ?? []) } }, select: { id: true, modelIdentifier: true, steps: true, _count: { select: { changes: true } } } });
+    return jobs.map((job) => {
+      const run = runs.find((item) => item.id === job.studioRunId);
+      return { ...job, agent: run ? { model: run.modelIdentifier, steps: run.steps, changedFiles: run._count.changes } : null };
+    });
   }
   @Post('workflows/:id/code-runs') @Allow('automation.use') @HttpCode(202) @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async start(@Id() id: string, @Body() { requestKey, request }: JobDto) {

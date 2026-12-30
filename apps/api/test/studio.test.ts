@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { after, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { startModelServer } from './model-server.ts';
-import { type Client, startServer } from './server.ts';
+import { type Client, createTeam, evaluationOk, licenseOk, newSkill, securityOk, skillMd, startServer } from './server.ts';
 
 const model = await startModelServer();
 after(() => model.close());
@@ -62,6 +62,13 @@ test('secrets, build output, unsafe names and binary files never enter the copy'
   assert.deepEqual(Object.keys(await states(id)).sort(), [...files.map((file) => file.path), '.env.example'].sort());
 });
 
+test('a search gives the file, the line and its text, and reads special characters as they are', async () => {
+  const { id } = await author.post('/studio/projects', { name: 'Tìm' });
+  await author.ok('POST', `/studio/projects/${id}/files`, { files: [{ path: 'a.ts', content: 'const Kho = 1;\r\n\tkho(100%);\r\n' }, { path: 'b.md', content: 'Không có gì\n' }] });
+  assert.deepEqual(await author.get(`/studio/projects/${id}/search?q=kho`), [{ path: 'a.ts', line: 1, text: 'const Kho = 1;' }, { path: 'a.ts', line: 2, text: 'kho(100%);' }]);
+  assert.deepEqual((await author.get(`/studio/projects/${id}/search?q=${encodeURIComponent('0%')}`)).map((row: any) => row.line), [2]);
+});
+
 test('Claude proposes, the owner accepts one file and rejects another, and only the accepted one goes to disk', async () => {
   const id = await connect();
   const run = await ask(id, [
@@ -108,6 +115,45 @@ test('Claude proposes, the owner accepts one file and rejects another, and only 
   assert.match(model.requests[0]!.body.messages[0].content, /README\.md: rejected by the owner[\s\S]*src\/search\.ts: accepted by the owner/);
 });
 
+test('with automatic acceptance nothing waits, except a file that somebody changed meanwhile', async () => {
+  const id = await connect();
+  assert.equal((await author.get(`/studio/projects/${id}`)).autoAccept, false);
+  await author.ok('PATCH', `/studio/projects/${id}`, { autoAccept: true });
+  const { autoAccept, cloudAllowed } = await author.get(`/studio/projects/${id}`);
+  assert.deepEqual([autoAccept, cloudAllowed], [true, true]);
+
+  const run = await ask(id, [{ tools: [{ name: 'delete_file', input: { path: 'README.md' } }, { name: 'write_file', input: { path: 'moi.txt', content: 'mới\n' } }] }, { text: 'Xong.' }]);
+  assert.match(model.requests[0]!.body.system.map?.((part: any) => part.text).join() ?? model.requests[0]!.body.system, /accepted without a review/);
+  assert.deepEqual(run.changes.map((change: any) => [change.path, change.decision]), [['README.md', 'accepted'], ['moi.txt', 'accepted']]);
+  assert.deepEqual([(await states(id))['README.md'], (await states(id))['moi.txt']], ['deleted', 'added']);
+  const line = await server.db.auditLog.findFirstOrThrow({ where: { action: 'studio_change.accepted', resourceId: run.changes[0].id } });
+  assert.deepEqual(line.metadataRedacted, { projectId: id, automatic: true });
+  // It can still be taken back.
+  await author.post(`/studio/changes/${run.changes[1].id}/decision`, { accept: false });
+  assert.equal((await states(id))['moi.txt'], undefined);
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  model.turns.splice(0, Infinity, { tools: [{ name: 'write_file', input: { path: 'src/products.ts', content: 'AI\n' } }, { name: 'write_file', input: { path: 'khac.txt', content: 'x\n' } }] }, { after: held, text: 'Xong.' });
+  const started = await author.post(`/studio/projects/${id}/runs`, { agentId: agents.code, request: 'Sửa' });
+  while (!(await author.get(`/studio/runs/${started.id}`)).steps.length) await sleep(20);
+  await author.post(`/studio/projects/${id}/files`, { files: [{ path: 'src/products.ts', content: 'sửa tay\n' }] });
+  release();
+  const { changes } = await finished(started.id);
+  assert.deepEqual(changes.map((change: any) => [change.path, change.decision]), [['khac.txt', 'accepted'], ['src/products.ts', 'proposed']]);
+  assert.equal((await author.get(`/studio/projects/${id}/file?path=src/products.ts`)).content, 'sửa tay\n');
+  await author.refused(409, 'FILE_CHANGED', 'POST', `/studio/changes/${changes[1].id}/decision`, { accept: true });
+});
+
+test('an agent that needs an answer asks, and the next request brings it', async () => {
+  const id = await connect();
+  const run = await ask(id, [{ tools: [{ name: 'ask_owner', input: { question: 'Giá đã gồm thuế chưa?' } }] }, {}]);
+  assert.deepEqual([run.status, run.question, run.answer, run.changes], ['completed', 'Giá đã gồm thuế chưa?', null, []]);
+  const next = await ask(id, [{ text: 'Đã rõ.' }], 'code', 'Rồi, 10%.');
+  assert.equal(next.question, null);
+  assert.match(model.requests[0]!.body.messages[0].content, /Question to the owner, answered by the next request: Giá đã gồm thuế chưa\?[\s\S]*Rồi, 10%\./);
+});
+
 test('Ollama works through the same tools and learns from its mistakes', async () => {
   const id = await connect(author, false);
   const run = await ask(id, [
@@ -130,7 +176,7 @@ test('Ollama works through the same tools and learns from its mistakes', async (
 test('a reviewer has no tool that writes', async () => {
   const run = await ask(await connect(), [{ tools: [{ name: 'write_file', input: { path: 'a.txt', content: 'x' } }] }, { text: 'Có 1 lỗi.' }], 'review');
   assert.deepEqual([run.status, run.changes], ['completed', []]);
-  assert.deepEqual(model.requests[0]!.body.tools.map((tool: any) => tool.name), ['list_files', 'read_file', 'search']);
+  assert.deepEqual(model.requests[0]!.body.tools.map((tool: any) => tool.name), ['list_files', 'read_file', 'search', 'ask_owner']);
 });
 
 test('nothing is sent before every condition holds', async () => {
@@ -210,13 +256,50 @@ test('a project is invisible to everyone but its owner, administrators included'
     assert.deepEqual(await who.get('/studio/projects'), []);
     for (const [method, url, body] of [
       ['GET', `/studio/projects/${id}`], ['PATCH', `/studio/projects/${id}`, { cloudAllowed: true }], ['DELETE', `/studio/projects/${id}`], ['POST', `/studio/projects/${id}/files`, { files: [] }],
-      ['GET', `/studio/projects/${id}/file?path=README.md`], ['GET', `/studio/projects/${id}/unwritten`], ['POST', `/studio/projects/${id}/written`, { files: [] }], ['GET', `/studio/projects/${id}/export`],
+      ['GET', `/studio/projects/${id}/file?path=README.md`], ['GET', `/studio/projects/${id}/unwritten`], ['GET', `/studio/projects/${id}/search?q=a`], ['POST', `/studio/projects/${id}/written`, { files: [] }], ['GET', `/studio/projects/${id}/export`],
       ['POST', `/studio/projects/${id}/runs`, { agentId: agents.code, request: 'x' }], ['GET', `/studio/runs/${run.id}`], ['POST', `/studio/runs/${run.id}/cancel`],
       ['GET', `/studio/changes/${run.changes[0].id}`], ['POST', `/studio/changes/${run.changes[0].id}/decision`, { accept: true }],
     ] as const) await who.refused(404, 'NOT_FOUND', method, url, body);
   }
   await author.ok('DELETE', `/studio/projects/${id}`);
   assert.equal(await server.db.studioFile.count({ where: { projectId: id } }), 0);
+});
+
+test('an agent reads published skills only, and company skills stay away from models outside', async () => {
+  const team = await createTeam(server);
+  const publish = async (slug: string) => {
+    const { versionId } = await team.author.post('/skills', newSkill(slug, { files: [{ path: 'SKILL.md', content: skillMd(slug) }, { path: 'references/mau.md', content: 'Quy ước đặt tên.\n' }] }));
+    const v = `/skill-versions/${versionId}`;
+    await team.author.post(`${v}/submit`);
+    await team.license.post(`${v}/license-review`, licenseOk);
+    await team.security.post(`${v}/security-review`, securityOk);
+    await team.evaluator.post(`${v}/evaluations`, evaluationOk);
+    await team.domain.post(`${v}/approve`, { rationale: 'Đã đọc.' });
+    await team.publisher.post(`${v}/publish`, { rationale: 'Đã đọc.' });
+  };
+  await publish('api-review');
+  await publish('from-outside');
+  // The rule looks at where a skill came from. A real import needs GitHub and has its own test.
+  await server.db.skill.update({ where: { slug: 'from-outside' }, data: { sourceType: 'official' } });
+  await team.author.post('/skills', newSkill('still-a-draft'));
+
+  const id = await connect();
+  const run = await ask(id, [
+    { tools: [{ name: 'read_skill', input: { slug: 'api-review' } }, { name: 'read_skill', input: { slug: 'api-review', path: 'references/mau.md' } }, { name: 'read_skill', input: { slug: 'still-a-draft' } }] }, { text: 'Xong.' },
+  ], 'design');
+  assert.deepEqual(run.steps, ['Đọc skill api-review', 'Đọc skill api-review, references/mau.md']);
+  const [first, second] = model.requests as any[];
+  assert.match(first.body.messages[0].content, /- api-review: [\s\S]*- from-outside: /);
+  assert.doesNotMatch(first.body.messages[0].content, /still-a-draft/);
+  const answers = second.body.messages.filter((message: any) => message.role === 'tool').map((message: any) => message.content);
+  assert.match(answers[0], /# Purpose[\s\S]*other files of this skill: references\/mau\.md/);
+  assert.match(answers[1], /Quy ước đặt tên/);
+  assert.match(answers[2], /No such skill/);
+
+  await ask(id, [{ text: 'Xong.' }], 'code');
+  const outside = JSON.stringify(model.requests[0]!.body.system);
+  assert.match(outside, /from-outside/);
+  assert.doesNotMatch(outside, /api-review/);
 });
 
 test('the audit log has the events but no code, request or answer', async () => {

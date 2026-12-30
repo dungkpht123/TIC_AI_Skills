@@ -98,6 +98,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource/be-vietnam-pro':
+        specifier: 6.0.1
+        version: 6.0.1
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))
@@ -233,6 +236,9 @@ packages:
 
   '@electric-sql/pglite@0.4.3':
     resolution: {integrity: sha512-ichuWTgtd4mOM1G4SpyGJa5trT03lWbMypDV0fUXUCXg5hiHqVAz/bZyV68NqmkLB7WcYmj1RMJVSp8HV/v/ZQ==}
+
+  '@fontsource/be-vietnam-pro@6.0.1':
+    resolution: {integrity: sha512-zczhIthSqXH4LzhvlMn4V+VqVTTfGJlkiaJlGZWFzyPTV7RI43gHRzK6gPiI6Vvie93Veh6d6fx5bewI+gQ3Vg==}
 
   '@inquirer/ansi@2.1.2':
     resolution: {integrity: sha512-gs91nc/KlpNAEWKdSrxZ+Sqwv/IxWMXvGkORdr0gmAz1eDre1o9Y7RCusRMS78TvUyNGiy+nPjQpIsMk2FDZfg==}
@@ -2707,6 +2713,8 @@ snapshots:
       '@electric-sql/pglite': 0.4.3
 
   '@electric-sql/pglite@0.4.3': {}
+
+  '@fontsource/be-vietnam-pro@6.0.1': {}
 
   '@inquirer/ansi@2.1.2': {}
 

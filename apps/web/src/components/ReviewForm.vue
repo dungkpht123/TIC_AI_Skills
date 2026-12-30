@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from 'vue';
 import { api } from '@/lib/api';
 import { dimensions, licenseStatus, risk, securityStatus } from '@/lib/labels';
+import { useSession } from '@/lib/session';
 import { useAction } from '@/lib/use';
 import AppBadge from './AppBadge.vue';
 import AppError from './AppError.vue';
@@ -9,6 +10,8 @@ import AppError from './AppError.vue';
 const props = defineProps<{ kind: 'license' | 'security' | 'evaluation'; version: any; isExternal: boolean }>();
 const emit = defineEmits<{ done: [] }>();
 const { busy, error, act } = useAction();
+const session = useSession();
+const needsReason = computed(() => props.kind === 'evaluation' || !session.me?.isSoloAdmin);
 const rationale = ref('');
 const license = reactive({ status: '', spdxIdentifier: '', internalUseAllowed: false, modificationAllowed: false, redistributionAllowed: false, attributionRequired: false, noticeRequired: false, evidencePath: '', evidenceNote: '' });
 const permissions = { internalUseAllowed: 'Được dùng nội bộ', modificationAllowed: 'Được chỉnh sửa', redistributionAllowed: 'Được phân phối lại', attributionRequired: 'Phải ghi nguồn', noticeRequired: 'Phải kèm NOTICE' } as const;
@@ -53,7 +56,7 @@ async function submit() {
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-3"><label v-for="(label, key) in dimensions" :key="key"><span class="label">{{ label }}</span><select v-model="scores[key]" class="field"><option value="">Chưa đánh giá</option><option v-for="score in [0, 1, 2, 3, 4, 5]" :key="score" :value="String(score)">{{ score }}</option></select></label></div>
       <label class="block"><span class="label">Các ca an toàn bắt buộc</span><select v-model="safety" class="field" required><option value="" disabled>Chọn kết quả</option><option value="yes">Đạt tất cả</option><option value="no">Có ca không đạt</option></select></label>
     </template>
-    <label class="block"><span class="label">{{ kind === 'evaluation' ? 'Bằng chứng: ca đã chạy, công cụ, kết quả' : 'Lý do' }}</span><textarea v-model="rationale" class="field" rows="3" maxlength="5000" required /></label>
+    <label class="block"><span class="label">{{ kind === 'evaluation' ? 'Bằng chứng: ca đã chạy, công cụ, kết quả' : needsReason ? 'Lý do' : 'Lý do (không bắt buộc)' }}</span><textarea v-model="rationale" class="field" rows="3" maxlength="5000" :required="needsReason" /></label>
     <AppError :error="error" /><button class="btn-main" :disabled="busy">Ghi nhận đánh giá</button>
   </form>
 </template>

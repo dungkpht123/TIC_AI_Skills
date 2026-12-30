@@ -9,9 +9,10 @@ import { checkStatus, codeStatus, codeTrigger } from '@/lib/labels';
 import { useAction, useLoad } from '@/lib/use';
 
 const props = defineProps<{ workflowId: string; isRunning: boolean; hasHookKey: boolean; zone: string }>();
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; latest: [job: any] }>();
 const { data: jobs, error, reload } = useLoad(() => api<any[]>('GET', `/automation/workflows/${props.workflowId}/code-runs`));
 const { busy, error: actionError, act } = useAction();
+watch(jobs, (list) => emit('latest', list?.[0] ?? null));
 const active = computed(() => jobs.value?.find((job) => job.status === 'running'));
 
 const request = ref('');
@@ -61,7 +62,7 @@ const copy = async (name: string, text: string) => { await navigator.clipboard.w
         <p v-if="job.trigger !== 'commit'" class="whitespace-pre-wrap">{{ job.request }}</p>
         <p v-if="job.status === 'running'" role="status" class="text-soft">{{ doing(job) }}</p>
         <p v-if="job.status === 'review'" :class="job.checksOk ? 'text-ok' : 'text-warn'">{{ job.checksOk ? 'Test đạt. Thay đổi chưa được ghi vào thư mục của bạn.' : 'Test vẫn chưa đạt sau số lần sửa cho phép. Hãy xem kỹ trước khi nhận.' }}</p>
-        <p v-if="job.status === 'passed'" class="text-ok">Test đạt, không cần sửa gì.</p>
+        <p v-if="job.status === 'passed'" class="text-ok"><template v-if="job.agent?.changedFiles">Test đạt, đã tự động nhận {{ job.agent.changedFiles }} file. <RouterLink class="link" :to="`/studio/${job.projectId}`">Xem và ghi vào thư mục</RouterLink></template><template v-else>Test đạt, không cần sửa gì.</template></p>
         <p v-if="job.error" class="text-bad">{{ job.error }}</p>
         <div v-if="job.checks.length" class="flex flex-wrap gap-2"><button v-for="(check, index) in job.checks" :key="check.id" type="button" class="rounded-lg border border-line px-3 py-1 text-xs hover:border-brand-2" :aria-expanded="output?.id === check.id" @click="show(check.id)">Test lần {{ Number(index) + 1 }}: <span :class="{ passed: 'text-ok', running: 'text-soft' }[check.status as string] ?? 'text-bad'">{{ checkStatus[check.status] }}</span></button></div>
         <pre v-if="output && job.checks.some((check: any) => check.id === output!.id)" class="max-h-72 overflow-auto rounded-lg bg-page p-3 text-xs">{{ output.text }}</pre>
@@ -69,7 +70,7 @@ const copy = async (name: string, text: string) => { await navigator.clipboard.w
     </ul>
     <AppModal v-if="isLinking" title="Khởi động từ commit hoặc webhook" @close="isLinking = false">
       <div class="space-y-4">
-        <p class="text-soft">Commit mới được chạy test trước. Test đạt thì dừng, không gọi AI. Test hỏng thì AI đề xuất bản sửa và chờ bạn duyệt.</p>
+        <p class="text-soft">Commit mới được chạy test trước. Test đạt thì dừng, không gọi AI. Test hỏng thì AI đề xuất bản sửa; bản sửa được nhận theo cài đặt duyệt của dự án.</p>
         <template v-if="link">
           <p class="text-warn">Khoá chỉ hiện một lần. Ai có khoá này trên máy đều giao việc được, nên đừng đưa vào Git.</p>
           <div><p class="label">Commit: lưu thành <code>.git/hooks/post-commit</code> trong dự án</p><pre class="max-h-48 overflow-auto rounded-lg bg-page p-3 text-xs">{{ hook }}</pre><button type="button" class="btn mt-2" @click="copy('hook', hook!)">{{ copied === 'hook' ? 'Đã chép' : 'Chép Git hook' }}</button><p class="mt-2 text-xs text-soft">Nếu dự án là thư mục con của repo, đổi <code>zip HEAD</code> thành <code>zip HEAD:ten-thu-muc</code>.</p></div>

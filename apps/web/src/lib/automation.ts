@@ -14,7 +14,7 @@ export const about: Record<string, string> = {
   formatSalesReport: 'Soạn nội dung báo cáo.', telegramSend: 'Gửi tin tới nhóm Telegram đã đăng ký.', respondJson: 'Trả số đơn và tổng doanh thu cho nơi gọi webhook.',
   agentTask: 'AI làm trên bản sao của dự án trong Development Studio, không đụng tới thư mục trên máy bạn.',
   runChecks: 'Chạy trong container riêng, không thấy máy bạn. Lệnh chuẩn bị chạy với code hiện có của bạn và có mạng; sau đó mạng bị ngắt rồi thay đổi của AI mới được đưa vào và chạy test. Test hỏng thì AI nhận kết quả để sửa lại.',
-  awaitReview: 'Bạn xem từng thay đổi trong Development Studio rồi bấm nhận và ghi vào thư mục. Quy trình không tự ghi, commit hay push.',
+  awaitReview: 'Dự án bật “Tự động duyệt” thì thay đổi đạt test được nhận luôn; test hỏng vẫn chờ bạn xem. Dự án tắt mục này thì bạn xem từng thay đổi trong Development Studio. Quy trình không tự ghi vào thư mục, commit hay push.',
 };
 export const triggerText = (plan: Plan) => (plan.trigger.kind === 'daily' ? `${plan.trigger.time} hằng ngày` : plan.trigger.kind === 'code' ? 'Khi giao việc hoặc có commit' : 'Khi nhận webhook');
 export const agentNames: Record<string, string> = { code: 'Code Agent', design: 'Design Agent', data: 'Data Agent' };

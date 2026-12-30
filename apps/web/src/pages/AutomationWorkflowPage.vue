@@ -7,9 +7,11 @@ import AppModal from '@/components/AppModal.vue';
 import AppPager from '@/components/AppPager.vue';
 import CodeJobs from '@/components/CodeJobs.vue';
 import AskAi from '@/components/AskAi.vue';
+import FlowCanvas from '@/components/FlowCanvas.vue';
 import LoadState from '@/components/LoadState.vue';
 import { api, query } from '@/lib/api';
 import { about, agentNames, changesBetween, environments, money, type Plan, type Step, stepLabels, triggerText, zoned } from '@/lib/automation';
+import { type FlowNode, type FlowState, toolsOf } from '@/lib/flow';
 import { automationState, executionStatus, operationState, revisionOrigin, revisionStatus } from '@/lib/labels';
 import { useSession } from '@/lib/session';
 import { useAction, useLoad } from '@/lib/use';
@@ -18,7 +20,7 @@ const id = String(useRoute().params.id);
 const session = useSession();
 const canPublish = computed(() => session.can('automation.publish'));
 const { data: workflow, error, loading, reload } = useLoad(() => api('GET', `/automation/workflows/${id}`));
-const { data: setup } = useLoad(() => Promise.all([api<any[]>('GET', '/automation/connections'), api<any[]>('GET', '/automation/people'), api<any[]>('GET', '/studio/projects')]).then(([connections, people, projects]) => ({ connections, people, projects })));
+const { data: setup } = useLoad(() => Promise.all([api<any[]>('GET', '/automation/connections'), api<any[]>('GET', '/automation/people'), api<any[]>('GET', '/studio/projects'), api<any[]>('GET', '/ai/agents')]).then(([connections, people, projects, agents]) => ({ connections, people, projects, agents })));
 const { busy, error: actionError, act } = useAction();
 const run = async (action: () => Promise<unknown>) => { const isDone = await act(action); await reload(); return isDone; };
 
@@ -56,6 +58,8 @@ const isCode = computed(() => latest.value?.plan.trigger.kind === 'code');
 /** An empty field means that there is no command. */
 const typed = (event: Event) => (event.target as HTMLInputElement).value.trim() || null;
 const needsConnection = (item: Step) => ['readOrders', 'telegramSend'].includes(item.kind);
+/** The step cannot run yet: something has to be chosen first. */
+const isUnset = (item: Step) => (needsConnection(item) ? !aliasOf(item) : item.kind === 'agentTask' ? !item.project : item.kind === 'runChecks' && !item.test);
 const hasCondition = computed(() => draft.value?.steps.some((item) => item.kind === 'onlyIf'));
 function addCondition() {
   const { steps } = draft.value!;
@@ -95,6 +99,48 @@ const summaryOf = (item: any) => {
   if (isCode.value) { const end = item.steps[latest.value.plan.steps[2].id]?.[0]; return end && `${end.ok ? 'Test đạt' : 'Test hỏng'}, AI sửa lại ${end.fixes} lần`; }
   const sum = Object.values<any>(item.steps).find((value) => typeof value?.totalVnd === 'number'); return sum ? `${sum.count} đơn, ${money(sum.totalVnd)}` : null;
 };
+
+// Diagram
+const icons: Record<string, FlowNode['icon']> = { readOrders: 'download', requestOrders: 'download', filterPaid: 'layers', countAndSumVnd: 'coin', onlyIf: 'diff', formatSalesReport: 'audit', telegramSend: 'chat', respondJson: 'code', agentTask: 'stars', runChecks: 'activity', awaitReview: 'check' };
+const job = shallowRef<any>(null);
+const isAutomatic = computed(() => !!setup.value?.projects.find((row) => row.id === draft.value?.steps[0]?.project)?.autoAccept);
+const detailOf = (item: Step) => {
+  if (needsConnection(item)) return connectionName(item) ?? aliasOf(item) ?? 'chưa chọn kết nối';
+  if (item.kind === 'agentTask') return item.project ? `${projectName(item) ?? 'dự án đã xoá'}, ${agentNames[item.agent!]}` : 'chưa chọn dự án';
+  if (item.kind === 'runChecks') return item.test ? `sửa lại tối đa ${item.maxFixes} lần` : 'chưa có lệnh test';
+  if (item.kind === 'onlyIf') return `${item.field === 'count' ? 'số đơn' : 'doanh thu'} ${item.operator === 'atLeast' ? '≥' : '≤'} ${item.value?.toLocaleString('vi-VN')}`;
+  return undefined;
+};
+/** Where the last job stands. Null while the plan on the page is not the one that runs. */
+const jobStates = computed<Record<string, FlowState> | null>(() => {
+  if (!job.value || !isLive.value || unsaved.value.length || isTesting.value) return null;
+  const { status, step: at, stepStatus, checksOk, studioRunId } = job.value;
+  const isWorking = status === 'running';
+  const stopped = (name: string): FlowState | null => (at !== name ? null : isWorking ? (stepStatus === 'running' ? 'running' : null) : status === 'failed' && stepStatus === 'running' ? 'bad' : null);
+  return {
+    trigger: 'ok',
+    agentTask: stopped('agent') ?? (studioRunId ? 'ok' : 'idle'),
+    runChecks: stopped('checks') ?? (at === 'agent' || checksOk === null ? 'idle' : checksOk ? 'ok' : 'bad'),
+    awaitReview: ({ review: 'wait', passed: 'ok' } as Record<string, FlowState>)[status] ?? 'idle',
+  };
+});
+const isProven = computed(() => !unsaved.value.length && ['passed', 'approved'].includes(latest.value?.status));
+const stateOf = (kind: string, isOpen: boolean, isMarked: boolean): FlowState => (isTesting.value ? 'running' : isOpen || (isMarked && unsaved.value.length) ? 'wait' : jobStates.value?.[kind] ?? (isProven.value ? 'ok' : 'idle'));
+const diagram = computed<FlowNode[][]>(() => {
+  const markOf = (stepId: string | null) => (marked.value.has(stepId) ? 'đã đổi' : undefined);
+  const { steps: plan, timezone } = draft.value!;
+  return [
+    [{ id: 'trigger', icon: 'bolt', title: triggerText(draft.value!), detail: timezone, mark: markOf(null), state: stateOf('trigger', false, marked.value.has(null)), canPick: true }],
+    ...plan.map((item): FlowNode[] => {
+      const state = stateOf(item.kind, isUnset(item), marked.value.has(item.id));
+      const node: FlowNode = { id: item.id, icon: icons[item.kind] ?? 'bolt', title: item.kind === 'awaitReview' && isAutomatic.value ? 'Tự động duyệt' : stepLabels[item.kind]!, detail: detailOf(item), mark: markOf(item.id), state, canPick: true };
+      if (item.kind !== 'agentTask') return [node];
+      const model = setup.value?.agents.find((row) => row.slug === item.agent)?.primaryModel;
+      const work = jobStates.value ? job.value.agent : null;
+      return [{ ...node, uses: toolsOf(work?.model ?? model?.name ?? 'Chưa có model', !work || work.model === model?.modelIdentifier ? model?.provider.name : undefined, work?.steps ?? [], state === 'wait' ? 'idle' : state) }];
+    }),
+  ];
+});
 
 // Approval
 const isApproving = ref(false);
@@ -164,15 +210,11 @@ onScopeDispose(() => clearInterval(timer));
     <AppError class="mb-4" :error="actionError" />
     <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-4" :class="workflow.isOwner && 'xl:grid-cols-[minmax(0,1fr)_23rem]'">
       <div class="min-w-0 space-y-4">
-        <CodeJobs v-if="isCode && workflow.isOwner && workflow.live" :workflow-id="id" :is-running="workflow.state === 'running'" :has-hook-key="workflow.hasHookKey" :zone="zone" @changed="reload" />
-        <section v-if="draft" class="panel p-5" aria-label="Sơ đồ">
-          <ol class="flex flex-wrap items-center gap-y-3">
-            <li><button class="rounded-lg border px-4 py-3 text-left hover:border-brand-2" :class="[selected === 'trigger' ? 'border-brand-2 bg-raised' : 'border-line', marked.has(null) && '!border-warn']" :aria-pressed="selected === 'trigger'" @click="selected = 'trigger'"><b class="block">{{ triggerText(draft) }}</b><span class="text-xs text-soft">{{ draft.timezone }}</span><span v-if="marked.has(null)" class="ml-2 text-xs text-warn">đã đổi</span></button></li>
-            <li v-for="item in draft.steps" :key="item.id" class="flex items-center"><span class="px-2 text-soft" aria-hidden="true">→</span>
-              <button class="rounded-lg border px-4 py-3 text-left hover:border-brand-2" :class="[selected === item.id ? 'border-brand-2 bg-raised' : 'border-line', marked.has(item.id) && '!border-warn']" :aria-pressed="selected === item.id" @click="selected = item.id"><b class="block">{{ stepLabels[item.kind] }}</b><span v-if="needsConnection(item)" class="text-xs" :class="aliasOf(item) ? 'text-soft' : 'text-warn'">{{ connectionName(item) ?? aliasOf(item) ?? 'chưa chọn kết nối' }}</span><span v-else-if="item.kind === 'agentTask'" class="text-xs" :class="item.project ? 'text-soft' : 'text-warn'">{{ item.project ? `${projectName(item) ?? 'dự án đã xoá'}, ${agentNames[item.agent!]}` : 'chưa chọn dự án' }}</span><span v-else-if="item.kind === 'runChecks'" class="text-xs" :class="item.test ? 'text-soft' : 'text-warn'">{{ item.test ? `hỏng thì sửa lại tối đa ${item.maxFixes} lần` : 'chưa có lệnh test' }}</span><span v-else-if="item.kind === 'onlyIf'" class="text-xs text-soft">{{ item.field === 'count' ? 'số đơn' : 'doanh thu' }} {{ item.operator === 'atLeast' ? '≥' : '≤' }} {{ item.value?.toLocaleString('vi-VN') }}</span><span v-if="marked.has(item.id)" class="ml-2 text-xs text-warn">đã đổi</span></button></li>
-          </ol>
-          <p v-if="latest.nextRun && !unsaved.length" class="mt-4 text-xs text-soft">Nếu được bật, lần chạy tiếp theo là {{ zoned(latest.nextRun, draft.timezone) }}, báo cáo các đơn từ {{ zoned(latest.period.from, draft.timezone) }} đến trước {{ zoned(latest.period.to, draft.timezone) }}.</p>
-          <div v-if="unsaved.length || recent.length" class="mt-4 border-t border-line pt-4" role="group" aria-label="Khác biệt">
+        <CodeJobs v-if="isCode && workflow.isOwner && workflow.live" :workflow-id="id" :is-running="workflow.state === 'running'" :has-hook-key="workflow.hasHookKey" :zone="zone" @changed="reload" @latest="job = $event" />
+        <section v-if="draft" class="panel overflow-hidden" aria-label="Sơ đồ">
+          <FlowCanvas :class="isCode ? 'h-88' : 'h-60'" :columns="diagram" :selected="selected" @pick="selected = $event" />
+          <p v-if="latest.nextRun && !unsaved.length" class="border-t border-line px-5 py-3 text-xs text-soft">Nếu được bật, lần chạy tiếp theo là {{ zoned(latest.nextRun, draft.timezone) }}, báo cáo các đơn từ {{ zoned(latest.period.from, draft.timezone) }} đến trước {{ zoned(latest.period.to, draft.timezone) }}.</p>
+          <div v-if="unsaved.length || recent.length" class="border-t border-line p-5" role="group" aria-label="Khác biệt">
             <p class="label">{{ unsaved.length ? `Thay đổi chưa lưu so với v${latest.number}` : `v${latest.number} khác v${previous.number}` }}</p>
             <ul class="space-y-1"><li v-for="change in unsaved.length ? unsaved : recent" :key="change.label + change.after">{{ change.label }}: <span class="text-bad line-through">{{ change.before }}</span> → <b class="text-ok">{{ change.after }}</b></li></ul>
             <div v-if="unsaved.length" class="mt-3 flex gap-3"><button class="btn-main" :disabled="busy" @click="save">Lưu thành v{{ latest.number + 1 }}</button><button class="btn" @click="discard">Bỏ thay đổi</button></div>
@@ -270,7 +312,7 @@ onScopeDispose(() => clearInterval(timer));
         <template v-if="isCode">
           <dt class="text-soft">Dự án</dt><dd>{{ latest.connections[0]?.label }}, do {{ agentNames[latest.plan.steps[0].agent] }} sửa trên bản sao</dd>
           <dt class="text-soft">Lệnh sẽ chạy</dt><dd><code v-if="latest.plan.steps[1].setup" class="block">{{ latest.plan.steps[1].setup }}</code><code class="block">{{ latest.plan.steps[1].test }}</code><span class="text-xs text-soft">trong container {{ environments[latest.plan.steps[1].environment] }}, AI sửa lại tối đa {{ latest.plan.steps[1].maxFixes }} lần</span></dd>
-          <dt class="text-soft">Kết thúc</dt><dd>Chờ bạn duyệt. Không tự ghi vào thư mục, commit hay push.</dd>
+          <dt class="text-soft">Kết thúc</dt><dd>{{ isAutomatic ? 'Test đạt thì tự động nhận thay đổi, test hỏng thì chờ bạn xem.' : 'Chờ bạn duyệt.' }} Không tự ghi vào thư mục, commit hay push.</dd>
           <dt class="text-soft">Dữ liệu ra ngoài</dt><dd>Nếu Agent dùng model đám mây, file mà Agent đọc và phần cuối kết quả test được gửi tới nhà cung cấp, theo quyền bạn đã cấp cho dự án.</dd>
         </template>
         <template v-else>

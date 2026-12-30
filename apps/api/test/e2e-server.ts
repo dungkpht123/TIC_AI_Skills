@@ -17,6 +17,13 @@ model.turns.push(
   ] },
   { text: 'Đã thêm ô tìm kiếm vào trang chủ.' },
 );
+// With automatic approval: a question, then the work. The last answer takes a while, so the page can be seen at work.
+model.turns.push(
+  { tools: [{ name: 'ask_owner', input: { question: 'Trang giới thiệu dùng màu chủ đạo nào?' } }] }, {},
+  { tools: [{ name: 'read_skill', input: { slug: 'api-design-review' } }, { name: 'read_file', input: { path: 'index.html' } }] },
+  { tools: [{ name: 'write_file', input: { path: 'index.html', content: '<h1>Giới thiệu</h1>\n<link rel="stylesheet" href="mau.css">\n' } }, { name: 'write_file', input: { path: 'mau.css', content: 'h1 { color: green; }\n' } }] },
+  { text: 'Đã làm trang giới thiệu màu xanh.', get after() { return new Promise((resolve) => setTimeout(resolve, 3000)); } },
+);
 // The two requests of the Automation test.
 const daily = templates['daily-sales'];
 const plans = [

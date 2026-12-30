@@ -32,7 +32,7 @@ class AssignDto {
   @OptionalRefId() fallbackModelId?: string | null;
 }
 
-const model = { select: { id: true, name: true, enabled: true, provider: { select: { slug: true, name: true, enabled: true, hosting: true } } } } as const;
+const model = { select: { id: true, name: true, modelIdentifier: true, enabled: true, provider: { select: { slug: true, name: true, enabled: true, hosting: true } } } } as const;
 const providerShown = { models: { orderBy: { id: 'asc' }, select: { id: true, name: true, modelIdentifier: true, enabled: true } } } as const;
 
 /** A register of allowed models. It stores no keys. */

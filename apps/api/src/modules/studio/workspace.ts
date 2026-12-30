@@ -77,12 +77,7 @@ export class Workspace {
     return [...shown, ...(paths.length > shown.length ? [`(${paths.length - shown.length} more; narrow the text)`] : [])].join('\n') || 'No file matches.';
   }
 
-  private read(path: string, from: number): string {
-    const lines = plain(this.need(path)).split('\n');
-    const part = lines.slice(from - 1, from - 1 + PART).join('\n');
-    const end = from - 1 + PART;
-    return lines.length > end ? `${part}\n(lines ${from}-${end} of ${lines.length}; read on with from_line ${end + 1})` : part || '(empty)';
-  }
+  private read(path: string, from: number): string { return paged(this.need(path), from); }
 
   private search(wanted: string): string {
     if (!wanted.trim()) throw new ToolError('The text must not be empty.');
@@ -131,5 +126,12 @@ export class Workspace {
   }
 }
 
+/** One part of a long text, with a note how to read on. */
+export function paged(content: string, from: number): string {
+  const lines = plain(content).split('\n');
+  const part = lines.slice(from - 1, from - 1 + PART).join('\n');
+  const end = from - 1 + PART;
+  return lines.length > end ? `${part}\n(lines ${from}-${end} of ${lines.length}; read on with from_line ${end + 1})` : part || '(empty)';
+}
 const plain = (content: string) => content.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
 function raise(message: string): never { throw new ToolError(message); }

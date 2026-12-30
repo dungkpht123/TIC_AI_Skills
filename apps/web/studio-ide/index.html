@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>TIC AI Studio · Bản mẫu IDE</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./studio.css">
+  <script defer src="./cat.js"></script>
+  <script defer src="./studio.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg width="29" height="31" viewBox="0 0 32 32" aria-hidden="true">
+        <defs><linearGradient id="brand" x2="1" y2="1"><stop stop-color="#b497ff"/><stop offset="1" stop-color="#6554ef"/></linearGradient></defs>
+        <path d="M16 1 29 8.5v15L16 31 3 23.5v-15Z" fill="url(#brand)"/>
+        <path d="M16 9l6 3.5v7L16 23l-6-3.5v-7Z" stroke="white" stroke-width="2.2" fill="none"/>
+      </svg>
+      TIC AI <span>Studio</span>
+    </div>
+    <i class="sep"></i>
+    <button id="project" title="Mở tệp dự án"><i data-icon="folder"></i>TIC_AI_Mini_Pilot<i data-icon="down"></i></button>
+    <span class="sample" title="Dữ liệu minh họa. Không kết nối Agent hoặc ghi tệp.">Bản mẫu</span>
+    <button class="quick" id="quick"><i data-icon="search"></i>Tìm tệp hoặc lệnh…<kbd>Ctrl K</kbd></button>
+    <div class="actions end">
+      <button id="previewToggle" class="preview"><i data-icon="play"></i><span>Xem trước</span></button>
+      <i class="sep"></i>
+      <button id="toggleTree" title="Ẩn hoặc hiện cây tệp (Ctrl+B)"><i data-icon="leftPanel"></i></button>
+      <button id="toggleDock" title="Ẩn hoặc hiện khung dưới"><i data-icon="bottomPanel"></i></button>
+      <button id="toggleChat" title="Ẩn hoặc hiện trợ lý AI (Ctrl+I)"><i data-icon="rightPanel"></i></button>
+    </div>
+  </header>
+
+  <main>
+    <nav class="rail" aria-label="Công cụ">
+      <button data-pane="files" title="Tệp dự án"><i data-icon="files"></i></button>
+      <button data-pane="search" title="Tìm trong mã"><i data-icon="search"></i></button>
+      <button data-pane="diff" title="Thay đổi"><i data-icon="branch"></i><span id="count">3</span></button>
+      <button id="terminalToggle" title="Nhật ký terminal"><i data-icon="terminal"></i></button>
+      <button id="chatToggle" title="Trợ lý AI"><i data-icon="stars"></i></button>
+      <button id="settings" class="lower" title="Tùy chỉnh giao diện"><i data-icon="sliders"></i></button>
+      <div class="avatar" title="Tài khoản minh họa">AD</div>
+    </nav>
+
+    <aside id="explorer" class="pane">
+      <div class="panelHead">
+        <h2 id="paneLabel">Tệp dự án</h2>
+        <button id="locate" title="Tìm tệp nhanh"><i data-icon="search"></i></button>
+        <button id="collapse" title="Thu gọn hoặc mở cây tệp"><i data-icon="collapse"></i></button>
+      </div>
+      <input id="find" type="search" placeholder="Tìm trong mã…" aria-label="Tìm trong mã" hidden>
+      <div id="tree"></div>
+      <section class="flow">
+        <button id="flowToggle" aria-expanded="true"><i data-icon="down"></i>Tiến trình</button>
+        <ol id="steps"></ol>
+      </section>
+    </aside>
+
+    <section class="work" aria-label="Mã và kết quả">
+      <section class="editor" aria-label="Mã nguồn">
+        <div class="tabs">
+          <div id="openFiles"></div>
+          <button id="copy" title="Sao chép mã"><i data-icon="copy"></i></button>
+          <button id="focus" title="Tập trung vào mã"><i data-icon="expand"></i></button>
+        </div>
+        <div id="crumb"></div>
+        <div id="source" tabindex="0" aria-label="Nội dung tệp mẫu"></div>
+      </section>
+      <div class="splitter" role="separator" aria-orientation="horizontal" aria-label="Chiều cao khung dưới" tabindex="0"></div>
+      <section class="dock" aria-label="Đầu ra">
+        <div class="dockHead">
+          <button data-dock="preview"><i data-icon="monitor"></i>Xem trước</button>
+          <button data-dock="terminal"><i data-icon="terminal"></i>Terminal</button>
+          <button data-dock="logs"><i data-icon="activity"></i>Hoạt động</button>
+          <div class="end actions">
+            <button id="resetView" title="Đặt lại góc nhìn"><i data-icon="refresh"></i></button>
+            <button id="expand" title="Phóng to hoặc thu nhỏ"><i data-icon="expand"></i></button>
+            <button id="closeDock" title="Đóng khung dưới"><i data-icon="close"></i></button>
+          </div>
+        </div>
+        <div id="scene">
+          <div class="grid"></div>
+          <div class="stage"></div>
+          <canvas id="cat" tabindex="0" aria-label="Mèo 3D mẫu. Dùng phím trái, phải hoặc kéo chuột để xoay, cuộn để thu phóng."></canvas>
+          <span class="live"><b></b>index.html</span>
+          <span class="hint"><i data-icon="rotate"></i>Kéo để xoay</span>
+        </div>
+        <div id="console" hidden></div>
+      </section>
+    </section>
+
+    <aside class="pane chat" id="assistant">
+      <div class="panelHead">
+        <i data-icon="stars" class="accent"></i><h2>Trợ lý AI</h2>
+        <button id="history" title="Lịch sử trò chuyện"><i data-icon="history"></i></button>
+        <button id="newChat" title="Trò chuyện mới"><i data-icon="plus"></i></button>
+        <button id="closeChat" title="Đóng trợ lý"><i data-icon="close"></i></button>
+      </div>
+      <div id="thread" aria-live="polite"></div>
+      <form id="composer">
+        <div id="attachment" hidden></div>
+        <textarea id="prompt" rows="2" placeholder="Yêu cầu AI chỉnh sửa mã…" aria-label="Yêu cầu cho Agent mẫu" maxlength="1200"></textarea>
+        <div class="composeRow">
+          <button id="attach" type="button" title="Đính kèm tệp đang mở"><i data-icon="clip"></i></button>
+          <button type="button" id="agent"></button>
+          <button type="button" id="model" title="Mô hình trong bản mẫu">Qwen 2.5 1.5B<i data-icon="down"></i></button>
+          <button type="submit" id="send" title="Gửi yêu cầu mẫu"><i data-icon="up"></i></button>
+        </div>
+      </form>
+      <div class="footnote"><i data-icon="shield"></i>Mô phỏng cục bộ · Không ghi tệp thật</div>
+    </aside>
+  </main>
+
+  <footer>
+    <button id="branch"><i data-icon="branch"></i>main</button>
+    <span id="reviewStatus"></span>
+    <span class="end" id="location"></span><span class="encoding">UTF-8</span><span class="language"></span>
+    <span class="local"><b></b> Ollama · Cục bộ</span>
+  </footer>
+  <dialog id="menu">
+    <div class="panelHead"><h2></h2><button title="Đóng" id="dismiss"><i data-icon="close"></i></button></div>
+    <div id="choices"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

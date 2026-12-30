@@ -9,6 +9,7 @@ import { Id, RefId, Text } from '../../common/dto.ts';
 import { fail, found, rule } from '../../common/errors.ts';
 import { audit } from '../../db/audit.ts';
 import { type Db, PrismaService } from '../../db/prisma.service.ts';
+import { acceptsAlone, decide } from './decisions.ts';
 import { digest, IGNORED_FOLDERS, LIMITS, PRIVATE_FILE } from './files.ts';
 import { RunsService } from './runs.service.ts';
 import { lockProject, syncFiles } from './sync.ts';
@@ -16,8 +17,9 @@ import { lockProject, syncFiles } from './sync.ts';
 class ProjectDto {
   @Text('tên dự án', 200) name: string;
 }
-class ConsentDto {
-  @IsBoolean() cloudAllowed: boolean;
+class SettingsDto {
+  @IsOptional() @IsBoolean() cloudAllowed?: boolean;
+  @IsOptional() @IsBoolean() autoAccept?: boolean;
 }
 class FileDto {
   @IsString() @MaxLength(1000) path: string;
@@ -30,6 +32,9 @@ class UploadDto {
 }
 class PathQuery {
   @IsString() @MaxLength(1000) path: string;
+}
+class SearchQuery {
+  @Text('nội dung cần tìm', 200) q: string;
 }
 class WrittenDto {
   @IsString() @MaxLength(1000) path: string;
@@ -47,7 +52,7 @@ class DecisionDto {
 }
 
 const runShown = {
-  id: true, agentSlug: true, modelIdentifier: true, request: true, status: true, steps: true, answer: true, error: true, inputTokens: true, outputTokens: true, createdAt: true, finishedAt: true,
+  id: true, agentSlug: true, modelIdentifier: true, request: true, status: true, steps: true, answer: true, question: true, error: true, inputTokens: true, outputTokens: true, createdAt: true, finishedAt: true,
 } as const;
 interface ChangeRow { id: string; runId: string; path: string; decision: string; kind: string }
 interface FileRow { path: string; state: string; size: number }
@@ -63,8 +68,9 @@ export class StudioController {
   }
 
   @Get('projects') @Allow('studio.use')
-  list() {
-    return this.db.studioProject.findMany({ where: { ownerId: currentUser().id }, orderBy: { id: 'desc' }, include: { _count: { select: { files: true } } } });
+  async list() {
+    const projects = await this.db.studioProject.findMany({ where: { ownerId: currentUser().id }, orderBy: { id: 'desc' }, include: { _count: { select: { files: true } } } });
+    return Promise.all(projects.map(async (project) => ({ ...project, autoAccept: await acceptsAlone(this.db, project) })));
   }
 
   @Post('projects') @Allow('studio.use')
@@ -84,15 +90,16 @@ export class StudioController {
         CASE WHEN content IS NOT DISTINCT FROM disk_content THEN 'same' WHEN disk_content IS NULL THEN 'added' WHEN content IS NULL THEN 'deleted' ELSE 'modified' END AS state
       FROM studio_files WHERE project_id = ${id}::uuid ORDER BY path`;
     const runs = await this.db.studioRun.findMany({ where: { projectId: id }, orderBy: { id: 'desc' }, take: 30, select: runShown });
-    return { ...project, files, runs: await this.withChanges(runs.reverse()) };
+    return { ...project, autoAccept: await acceptsAlone(this.db, project), files, runs: await this.withChanges(runs.reverse()) };
   }
 
   @Patch('projects/:id') @Allow('studio.use')
-  async consent(@Id() id: string, @Body() { cloudAllowed }: ConsentDto) {
+  async settings(@Id() id: string, @Body() { cloudAllowed, autoAccept }: SettingsDto) {
     await this.own(id);
     return this.db.$transaction(async (tx) => {
-      const project = await tx.studioProject.update({ where: { id }, data: { cloudAllowed } });
-      await audit(tx, 'studio_project.consent_changed', 'studio_project', id, { cloudAllowed });
+      const project = await tx.studioProject.update({ where: { id }, data: { cloudAllowed, autoAccept } });
+      if (cloudAllowed !== undefined) await audit(tx, 'studio_project.consent_changed', 'studio_project', id, { cloudAllowed });
+      if (autoAccept !== undefined) await audit(tx, 'studio_project.auto_accept_changed', 'studio_project', id, { autoAccept });
       return project;
     });
   }
@@ -122,6 +129,17 @@ export class StudioController {
     await this.own(id);
     const { content, diskContent } = found(await this.db.studioFile.findUnique({ where: { projectId_path: { projectId: id, path } } }));
     return { path, content, diskContent };
+  }
+
+  /** The first lines that contain the text, in any letter case. */
+  @Get('projects/:id/search') @Allow('studio.use')
+  async search(@Id() id: string, @Query() { q }: SearchQuery) {
+    await this.own(id);
+    return this.db.$queryRaw<{ path: string; line: number; text: string }[]>`
+      SELECT path, number::int AS line, left(btrim(line, E' \\t\\r'), 200) AS text
+      FROM studio_files, regexp_split_to_table(content, E'\\n') WITH ORDINALITY AS lines(line, number)
+      WHERE project_id = ${id}::uuid AND strpos(lower(content), lower(${q})) > 0 AND strpos(lower(line), lower(${q})) > 0
+      ORDER BY path, number LIMIT 200`;
   }
 
   /** Accepted changes that are not on disk yet. */
@@ -184,26 +202,15 @@ export class StudioController {
     return found(await this.db.studioChange.findFirst({ where: { id, run: { project: { ownerId: currentUser().id } } } }));
   }
 
-  /** Accepting puts the change into the copy. Rejecting an accepted change takes it out again. */
   @Post('changes/:id/decision') @Allow('studio.use')
   @HttpCode(200)
-  async decide(@Id() id: string, @Body() { accept }: DecisionDto) {
+  async decision(@Id() id: string, @Body() { accept }: DecisionDto) {
     const { run: { projectId } } = found(await this.db.studioChange.findFirst({ where: { id, run: { project: { ownerId: currentUser().id } } }, include: { run: true } }));
     return this.db.$transaction(async (tx) => {
       await this.idle(tx, projectId);
       const change = await tx.studioChange.findUniqueOrThrow({ where: { id } });
-      const wasAccepted = change.decision === 'accepted';
-      if (accept !== wasAccepted) {
-        const [from, to] = accept ? [change.before, change.after] : [change.after, change.before];
-        const key = { projectId_path: { projectId, path: change.path } };
-        const row = await tx.studioFile.findUnique({ where: key });
-        if ((row?.content ?? null) !== from) fail(409, 'FILE_CHANGED', `${change.path} đã thay đổi sau khi Agent đọc. Hãy giao lại việc này.`);
-        if (row && to === null && row.diskContent === null) await tx.studioFile.delete({ where: key });
-        else await tx.studioFile.upsert({ where: key, create: { projectId, path: change.path, content: to }, update: { content: to } });
-      }
-      const updated = await tx.studioChange.update({ where: { id }, data: { decision: accept ? 'accepted' : 'rejected' }, select: { id: true, path: true, decision: true } });
-      await audit(tx, `studio_change.${updated.decision}`, 'studio_change', id, { projectId });
-      return updated;
+      if (!(await decide(tx, projectId, change, accept))) fail(409, 'FILE_CHANGED', `${change.path} đã thay đổi sau khi Agent đọc. Hãy giao lại việc này.`);
+      return { id, path: change.path, decision: accept ? 'accepted' : 'rejected' };
     });
   }
 

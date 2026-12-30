@@ -6,7 +6,7 @@ defineEmits<{ retry: [] }>();
 </script>
 <template>
   <div v-if="error" class="space-y-3"><AppError :error="error" /><button class="btn" @click="$emit('retry')">Thử lại</button></div>
-  <p v-else-if="loading && !hasData" role="status" class="panel p-8 text-center text-soft">Đang tải…</p>
+  <p v-else-if="!hasData" role="status" class="panel p-8 text-center text-soft">Đang tải…</p>
   <p v-else-if="empty" class="panel p-8 text-center text-soft">{{ empty }}</p>
   <slot v-else />
 </template>

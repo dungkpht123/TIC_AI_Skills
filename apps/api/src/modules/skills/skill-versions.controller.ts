@@ -25,7 +25,7 @@ class LicenseReviewDto {
   /** The file of the package that holds the license text. */
   @OptionalText(300) evidencePath?: string | null;
   @OptionalText(2000) evidenceNote?: string | null;
-  @Text('lý do', 5000) rationale: string;
+  @OptionalText(5000) rationale?: string | null;
 }
 class FindingNoteDto {
   @IsString() @MaxLength(400) id: string;
@@ -35,7 +35,7 @@ class SecurityReviewDto {
   @IsIn(['pass', 'pass_with_conditions', 'needs_manual_review', 'fail'], { message: 'Vui lòng chọn kết luận security.' }) status: SecurityStatus;
   @OptionalText(2000) conditions?: string | null;
   @IsArray() @ArrayMaxSize(400) @ValidateNested({ each: true }) @Type(() => FindingNoteDto) findingNotes: FindingNoteDto[];
-  @Text('lý do', 5000) rationale: string;
+  @OptionalText(5000) rationale?: string | null;
 }
 const Score = () => (target: object, key: string) => { for (const decorate of [IsOptional(), IsInt(), Min(0), Max(5)]) decorate(target, key); };
 /** 0 to 5, or null when the dimension was not assessed. */
@@ -56,10 +56,16 @@ class EvaluationDto {
   @Text('bằng chứng', 5000) evidence: string;
 }
 class DecisionDto {
-  @Text('lý do', 5000) rationale: string;
+  @OptionalText(5000) rationale?: string | null;
 }
 class ApproveDto extends DecisionDto {
   @IsOptional() @IsBoolean() conditionsAccepted?: boolean;
+}
+
+/** Everybody has to give a reason, except a solo admin (ADR-022). */
+function reasonOf(rationale?: string | null): string {
+  if (rationale) return rationale;
+  return isSoloAdmin(currentUser()) ? 'Không ghi lý do.' : fail(400, 'INVALID_INPUT', 'Vui lòng nhập lý do.', { field: 'rationale' });
 }
 
 function needGates(version: FullVersion, except?: GateKey) {
@@ -143,7 +149,8 @@ export class SkillVersionsController {
   }
 
   @Post('skill-versions/:id/license-review') @Allow('review.license') @HttpCode(204)
-  async reviewLicense(@Id() id: string, @Body() { evidencePath, evidenceNote, ...dto }: LicenseReviewDto) {
+  async reviewLicense(@Id() id: string, @Body() { evidencePath, evidenceNote, rationale: given, ...dto }: LicenseReviewDto) {
+    const rationale = reasonOf(given);
     const { id: reviewerId } = currentUser();
     await this.record(id, 'review.license', async (tx, version) => {
       if (version.securityReviews[0]?.reviewerId === reviewerId && !isSoloAdmin(currentUser())) fail(403, 'SEPARATION_OF_DUTIES', 'Bạn đã đánh giá security của version này. License phải do người khác đánh giá.');
@@ -156,13 +163,14 @@ export class SkillVersionsController {
         if (!file && !evidenceNote) rule('Vui lòng ghi căn cứ license.', 'LICENSE_EVIDENCE_REQUIRED');
       }
       const evidenceJson = { path: file?.relativePath ?? null, sha256: file?.contentDigest ?? null, note: evidenceNote ?? null };
-      await tx.licenseReview.create({ data: { ...dto, evidenceJson, skillVersionId: id, reviewerId } });
+      await tx.licenseReview.create({ data: { ...dto, rationale, evidenceJson, skillVersionId: id, reviewerId } });
       return { status: dto.status, data: { licenseStatus: dto.status } };
     });
   }
 
   @Post('skill-versions/:id/security-review') @Allow('review.security') @HttpCode(204)
-  async reviewSecurity(@Id() id: string, @Body() { findingNotes, ...dto }: SecurityReviewDto) {
+  async reviewSecurity(@Id() id: string, @Body() { findingNotes, rationale: given, ...dto }: SecurityReviewDto) {
+    const rationale = reasonOf(given);
     const { id: reviewerId } = currentUser();
     await this.record(id, 'review.security', async (tx, version) => {
       if (version.licenseReviews[0]?.reviewerId === reviewerId && !isSoloAdmin(currentUser())) fail(403, 'SEPARATION_OF_DUTIES', 'Bạn đã đánh giá license của version này. Security phải do người khác đánh giá.');
@@ -174,7 +182,7 @@ export class SkillVersionsController {
       }
       if (dto.status === 'pass_with_conditions' && !dto.conditions) rule('Vui lòng ghi điều kiện đi kèm.');
       const findingsJson = { scanner, findings: findings.map((finding) => ({ ...finding, note: notes.get(finding.id) ?? null })) };
-      await tx.securityReview.create({ data: { ...dto, findingsJson, severitySummary: countBySeverity(findings), skillVersionId: id, reviewerId } });
+      await tx.securityReview.create({ data: { ...dto, rationale, findingsJson, severitySummary: countBySeverity(findings), skillVersionId: id, reviewerId } });
       return { status: dto.status, data: { securityStatus: dto.status } };
     });
   }
@@ -190,21 +198,53 @@ export class SkillVersionsController {
   }
 
   @Post('skill-versions/:id/approve') @Allow('review.approve') @HttpCode(204)
-  async approve(@Id() id: string, @Body() { rationale, conditionsAccepted }: ApproveDto) {
+  async approve(@Id() id: string, @Body() { rationale: given, conditionsAccepted }: ApproveDto) {
+    const rationale = reasonOf(given);
     await this.db.$transaction(async (tx) => {
-      const version = await lockVersion(tx, id);
+      let version = await lockVersion(tx, id);
       needState(version, 'review');
       needIndependence(version);
+      const waived = isSoloAdmin(currentUser()) ? await this.waiveMissingReviews(tx, version, rationale) : [];
+      if (waived.length) version = await lockVersion(tx, id);
       needGates(version, 'approval');
-      if (version.securityReviews[0]?.status === 'pass_with_conditions' && !conditionsAccepted) rule('Vui lòng xác nhận đã đọc và chấp nhận các điều kiện security.', 'CONDITIONS_NOT_ACCEPTED');
+      if (!waived.includes('security') && version.securityReviews[0]?.status === 'pass_with_conditions' && !conditionsAccepted) rule('Vui lòng xác nhận đã đọc và chấp nhận các điều kiện security.', 'CONDITIONS_NOT_ACCEPTED');
       await tx.approval.create({ data: { skillVersionId: id, approvalType: 'domain', decision: 'approved', digest: version.canonicalDigest, reviewerId: currentUser().id, rationale } });
       await tx.skillVersion.update({ where: { id }, data: { lifecycleState: 'approved' } });
-      await audit(tx, 'skill_version.approved', 'skill_version', id, { skillId: version.skillId, version: version.version, digest: version.canonicalDigest });
+      await audit(tx, 'skill_version.approved', 'skill_version', id, { skillId: version.skillId, version: version.version, digest: version.canonicalDigest, waived });
     });
   }
 
+  /** ADR-022: the approval of a solo admin stands in for reviews that nobody made. The records say so and hold no invented scores. A review that was made keeps its result. */
+  private async waiveMissingReviews(tx: Db, version: FullVersion, reason: string): Promise<GateKey[]> {
+    const { id: reviewerId } = currentUser();
+    const skillVersionId = version.id;
+    const rationale = `Admin duyệt thẳng, không đánh giá riêng. ${reason}`;
+    const waived: GateKey[] = [];
+    if (!version.licenseReviews.length) {
+      const file = version.files.find((row) => row.fileRole === 'license');
+      const evidenceJson = { path: file?.relativePath ?? null, sha256: file?.contentDigest ?? null, note: file ? null : 'Không có file license trong gói.' };
+      await tx.licenseReview.create({ data: { skillVersionId, reviewerId, rationale, evidenceJson, status: 'approved_internal_use', internalUseAllowed: true, modificationAllowed: false, redistributionAllowed: false, attributionRequired: false, noticeRequired: false } });
+      waived.push('license');
+    }
+    if (!version.securityReviews.length) {
+      const { scanner, findings } = version.inspectionJson as unknown as Inspection;
+      const conditions = `Chưa ai đánh giá security. Còn ${findings.filter(needsExplanation).length} cảnh báo high/critical chưa được giải trình.`;
+      await tx.securityReview.create({ data: { skillVersionId, reviewerId, rationale, conditions, status: 'pass_with_conditions', findingsJson: { scanner, findings: findings.map((finding) => ({ ...finding, note: null })) }, severitySummary: countBySeverity(findings) } });
+      waived.push('security');
+    }
+    if (!version.evaluations.length) {
+      const scoreJson = Object.fromEntries(DIMENSIONS.map((dimension) => [dimension, null]));
+      await tx.evaluation.create({ data: { skillVersionId, evaluatorId: reviewerId, scoreJson, safetyPassed: false, evidence: rationale, status: 'pass' } });
+      waived.push('evaluation');
+    }
+    const { licenseReviews, securityReviews } = version;
+    await tx.skillVersion.update({ where: { id: skillVersionId }, data: { ...(!licenseReviews.length && { licenseStatus: 'approved_internal_use' }), ...(!securityReviews.length && { securityStatus: 'pass_with_conditions' }) } });
+    return waived;
+  }
+
   @Post('skill-versions/:id/reject') @Allow('review.reject') @HttpCode(204)
-  async reject(@Id() id: string, @Body() { rationale }: DecisionDto) {
+  async reject(@Id() id: string, @Body() { rationale: given }: DecisionDto) {
+    const rationale = reasonOf(given);
     await this.db.$transaction(async (tx) => {
       const version = await lockVersion(tx, id);
       needState(version, 'quarantined', 'review', 'approved');
@@ -216,7 +256,8 @@ export class SkillVersionsController {
   }
 
   @Post('skill-versions/:id/publish') @Allow('skill.publish') @HttpCode(204)
-  async publish(@Id() id: string, @Body() { rationale }: DecisionDto) {
+  async publish(@Id() id: string, @Body() { rationale: given }: DecisionDto) {
+    const rationale = reasonOf(given);
     await this.db.$transaction(async (tx) => {
       const version = await lockVersion(tx, id);
       needState(version, 'review', 'approved');
@@ -232,7 +273,8 @@ export class SkillVersionsController {
   }
 
   @Post('skill-versions/:id/revoke') @Allow('skill.revoke') @HttpCode(204)
-  async revoke(@Id() id: string, @Body() { rationale }: DecisionDto) {
+  async revoke(@Id() id: string, @Body() { rationale: given }: DecisionDto) {
+    const rationale = reasonOf(given);
     await this.db.$transaction(async (tx) => {
       const version = await lockVersion(tx, id);
       needState(version, 'published');

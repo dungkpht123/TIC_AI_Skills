@@ -2,7 +2,7 @@ export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'plain';
 type Labels = Record<string, [string, Tone]>;
 
 export const lifecycle: Labels = {
-  draft: ['Bản nháp', 'plain'], quarantined: ['Cách ly', 'warn'], review: ['Đang duyệt', 'info'], approved: ['Đã duyệt', 'info'], published: ['Đã phát hành', 'ok'],
+  draft: ['Bản nháp', 'plain'], quarantined: ['Cách ly', 'warn'], review: ['Đang duyệt', 'warn'], approved: ['Đã duyệt', 'warn'], published: ['Đã phát hành', 'ok'],
   deprecated: ['Ngừng khuyến nghị', 'warn'], revoked: ['Đã thu hồi', 'bad'], rejected: ['Bị từ chối', 'bad'],
 };
 export const licenseStatus: Labels = {

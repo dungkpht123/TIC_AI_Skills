@@ -36,6 +36,15 @@ test('an agent gets only models that are switched on', async () => {
   assert.deepEqual([shown.primaryModel.provider.enabled, shown.fallbackModel.provider.enabled], [false, true]);
 });
 
+test('a registered model ID can be changed or cleared', async () => {
+  const provider = (await providers()).find((row) => row.slug === 'openai');
+  const model = provider.models.find((row: any) => row.name === 'GPT-5');
+  const updated = await manager.ok('PATCH', `/ai/models/${model.id}`, { modelIdentifier: 'gpt-5' });
+  assert.equal(updated.modelIdentifier, 'gpt-5');
+  const cleared = await manager.ok('PATCH', `/ai/models/${model.id}`, { modelIdentifier: '  ' });
+  assert.equal(cleared.modelIdentifier, null);
+});
+
 test('providers and models can be added, once each, and the seed keeps every change', async () => {
   const body = { slug: 'noi-bo', name: 'Máy chủ nội bộ', vendor: 'TIC', description: 'Model tự vận hành.', hosting: 'local' };
   const { id } = await manager.post('/ai/providers', body);

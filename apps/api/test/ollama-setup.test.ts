@@ -35,7 +35,7 @@ test('local Ollama setup checks the model, preserves assignments and is idempote
   assert.equal(configured.length, 1);
   const agent = (slug: string) => db.aiAgent.findUniqueOrThrow({ where: { slug } });
   assert.equal((await agent('architect')).primaryModelId, configured[0]!.id);
+  for (const slug of ['data', 'design', 'review']) assert.equal((await agent(slug)).primaryModelId, null, slug);
   assert.equal((await agent('code')).primaryModelId, other.id);
-  assert.equal((await agent('review')).primaryModelId, null);
   assert.equal(await db.auditLog.count(), count);
 });

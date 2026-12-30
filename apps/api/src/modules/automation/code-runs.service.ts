@@ -8,6 +8,7 @@ import { audit } from '../../db/audit.ts';
 import { type Db, PrismaService } from '../../db/prisma.service.ts';
 import type { AutomationCodeRun, AutomationCodeStatus, AutomationCodeTrigger, AutomationWorkflow, StudioProject } from '../../generated/prisma/client.ts';
 import { hasSecret } from '../skills/inspector.ts';
+import { acceptAll, acceptsAlone } from '../studio/decisions.ts';
 import { RunsService } from '../studio/runs.service.ts';
 import { lockProject, readArchive, syncFiles } from '../studio/sync.ts';
 import { CheckError, ChecksService } from './checks.service.ts';
@@ -95,8 +96,11 @@ export class CodeRunsService implements OnModuleInit, OnModuleDestroy {
       : run.step === 'checks');
     if (!isNext) fail(409, 'STEP_REFUSED', 'Bước này không được phép vào lúc này.');
     if (step === 'finish') {
+      const project = await this.db.studioProject.findUniqueOrThrow({ where: { id: run.projectId } });
       const changes = run.studioRunId ? await this.db.studioChange.count({ where: { runId: run.studioRunId, decision: 'proposed' } }) : 0;
-      await this.close(id, changes ? 'review' : run.checksOk ? 'passed' : 'failed', changes || run.checksOk ? null : 'Test chưa đạt và AI không đề xuất thay đổi nào.');
+      // Changes that fail their test always wait for the owner.
+      if (changes && run.checksOk && (await acceptsAlone(this.db, project))) await this.close(id, 'passed', null, run.studioRunId);
+      else await this.close(id, changes ? 'review' : run.checksOk ? 'passed' : 'failed', changes || run.checksOk ? null : 'Test chưa đạt và AI không đề xuất thay đổi nào.');
       return { status: 'done', ok: run.checksOk, fixes: run.fixes };
     }
     const fixes = run.fixes + (isFix ? 1 : 0);
@@ -205,14 +209,18 @@ export class CodeRunsService implements OnModuleInit, OnModuleDestroy {
     return found(await this.db.automationCodeRun.findFirst({ where: { id, tokenHash: hashToken(token) } }));
   }
   /** The first ending counts. A later one, such as the answer of an agent that was stopped, changes nothing. */
-  private async close(id: string, status: AutomationCodeStatus, error: string | null) {
+  private async close(id: string, status: AutomationCodeStatus, error: string | null, accepts: string | null = null) {
     const run = await this.db.$transaction(async (tx) => {
+      const known = await tx.automationCodeRun.findUnique({ where: { id } });
+      if (!known) return null;
+      await lockProject(tx, known.projectId);
       const { count } = await tx.automationCodeRun.updateMany({ where: { id, status: 'running' }, data: { status, error, finishedAt: new Date() } });
       if (!count) return null;
-      const row = await tx.automationCodeRun.findUniqueOrThrow({ where: { id } });
-      await audit(tx, `automation_job.${status}`, 'automation_code_run', id, { workflowId: row.workflowId, fixes: row.fixes });
+      const isWaiting = accepts && (await acceptAll(tx, known.projectId, accepts)) > 0;
+      const row = await tx.automationCodeRun.update({ where: { id }, data: isWaiting ? { status: 'review' } : {} });
+      await audit(tx, `automation_job.${row.status}`, 'automation_code_run', id, { workflowId: row.workflowId, fixes: row.fixes });
       return row;
-    });
+    }, { timeout: 60_000 });
     if (run) await this.checks.close(id);
     return run;
   }

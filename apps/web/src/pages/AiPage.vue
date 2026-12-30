@@ -27,15 +27,15 @@ const shown = computed(() => (data.value?.providers ?? []).filter((provider) =>
 const stats = computed(() => {
   const providers = data.value?.providers ?? [];
   return [
-    ['layers', String(providers.length), 'Nguồn AI', 'text-[#a78bfa]'], ['model', String(providers.reduce((sum, provider) => sum + provider.models.length, 0)), 'Model', 'text-[#a9bfff]'],
-    ['bolt', String(providers.filter((provider) => provider.enabled).length), 'Nguồn đang bật', 'text-warn'], ['coin', 'Chưa có dữ liệu', 'Chi phí tháng này', 'text-brand-2'], ['review', 'Chưa có dữ liệu', 'Độ ổn định kết nối', 'text-ok'],
+    ['layers', String(providers.length), 'Nguồn AI'], ['model', String(providers.reduce((sum, provider) => sum + provider.models.length, 0)), 'Model'],
+    ['bolt', String(providers.filter((provider) => provider.enabled).length), 'Nguồn đang bật'], ['coin', 'Chưa có dữ liệu', 'Chi phí tháng này'], ['review', 'Chưa có dữ liệu', 'Độ ổn định kết nối'],
   ] as const;
 });
 const usable = computed(() => (data.value?.providers ?? []).filter((provider) => provider.enabled).map((provider) => ({ ...provider, models: provider.models.filter((model: any) => model.enabled) })));
 const isOff = (model: any) => model && (!model.enabled || !model.provider.enabled);
 /** The current model stays in the list even when it is off, so the field never looks empty. */
 const offOption = (model: any) => (isOff(model) ? model : null);
-const tint = (slug: string) => `hsl(${[...slug].reduce((sum, letter) => sum * 31 + letter.charCodeAt(0), 7) % 360} 45% 32%)`;
+const tint = (slug: string) => `hsl(${[...slug].reduce((sum, letter) => sum * 31 + letter.charCodeAt(0), 7) % 360} 22% 34%)`;
 
 const isAdding = ref(false);
 const form = reactive({ slug: '', name: '', vendor: '', description: '', hosting: 'cloud' });
@@ -45,11 +45,21 @@ async function add() {
 const openId = ref('');
 const opened = computed(() => data.value?.providers.find((provider) => provider.id === openId.value));
 const model = reactive({ name: '', modelIdentifier: '' });
+const editingModelId = ref('');
+const editingIdentifier = ref('');
 async function addModel() {
   if (await run(() => api('POST', `/ai/providers/${openId.value}/models`, model))) Object.assign(model, { name: '', modelIdentifier: '' });
 }
 const checked = ref('');
-const openProvider = (id: string) => { actionError.value = null; checked.value = ''; openId.value = id; };
+const openProvider = (id: string) => { actionError.value = null; checked.value = ''; editingModelId.value = ''; openId.value = id; };
+function editIdentifier(item: any) {
+  actionError.value = null;
+  editingModelId.value = item.id;
+  editingIdentifier.value = item.modelIdentifier ?? '';
+}
+async function saveIdentifier(item: any) {
+  if (await run(() => api('PATCH', `/ai/models/${item.id}`, { modelIdentifier: editingIdentifier.value }))) editingModelId.value = '';
+}
 async function check(item: any) {
   checked.value = '';
   if (await act(() => api('POST', `/ai/models/${item.id}/check`))) checked.value = `${item.name} dùng được.`;
@@ -63,8 +73,8 @@ async function check(item: any) {
   <LoadState :loading="loading" :error="error" :has-data="!!data" @retry="reload">
     <div class="grid gap-6 2xl:grid-cols-[1fr_21rem]">
       <div class="min-w-0">
-        <ul class="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
-          <li v-for="[icon, value, label, color] in stats" :key="label" class="panel flex items-center gap-4 p-4"><AppIcon :name="icon" class="!size-8" :class="color" /><div><b class="block" :class="/^\d/.test(value) ? 'text-xl' : 'text-sm'">{{ value }}</b><span class="text-xs text-soft">{{ label }}</span></div></li>
+        <ul class="mb-6 flex flex-wrap gap-x-10 gap-y-4 border-b border-line pb-5">
+          <li v-for="[icon, value, label] in stats" :key="label" class="flex items-center gap-3"><AppIcon :name="icon" class="text-soft" /><div><b class="block" :class="/^\d/.test(value) ? 'text-xl' : 'text-sm'">{{ value }}</b><span class="text-xs text-soft">{{ label }}</span></div></li>
         </ul>
         <div class="mb-5 flex flex-wrap gap-3">
           <button v-for="[key, label] in tabs" :key="key" :class="tab === key ? 'btn-main' : 'btn'" :aria-pressed="tab === key" @click="tab = key">{{ label }}</button>
@@ -77,7 +87,7 @@ async function check(item: any) {
             <div class="flex items-start gap-3">
               <span class="grid size-12 shrink-0 place-items-center rounded-lg text-lg font-bold" :style="{ background: tint(provider.slug) }" aria-hidden="true">{{ provider.name[0] }}</span>
               <div class="min-w-0 flex-1"><h2>{{ provider.name }}</h2><span class="text-xs text-soft">{{ provider.vendor }}</span></div>
-              <span class="rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap" :class="provider.enabled ? 'bg-ok/15 text-ok' : 'bg-raised text-soft'">{{ provider.enabled ? 'Đang bật' : 'Đang tắt' }}</span>
+              <span class="lamp" :class="provider.enabled ? 'text-ok' : 'text-soft'">{{ provider.enabled ? 'Đang bật' : 'Đang tắt' }}</span>
             </div>
             <p class="mt-4 flex-1 text-soft">{{ provider.description }}<span v-if="provider.hosting === 'local'"> Vận hành nội bộ.</span></p>
             <div class="mt-5 flex items-end justify-between gap-3">
@@ -119,9 +129,13 @@ async function check(item: any) {
     </form>
   </AppModal>
   <AppModal v-if="opened" :title="`Model của ${opened.name}`" @close="openId = ''">
+    <p v-if="!['anthropic', 'ollama'].includes(opened.slug)" class="mb-4 rounded-lg border border-warn/30 bg-warn/10 p-3 text-sm text-soft">Development Studio hiện chỉ gọi được Claude và Ollama. Điền model ID chưa tự kết nối nhà cung cấp này.</p>
     <ul class="mb-5 divide-y divide-line/50">
-      <li v-for="item in opened.models" :key="item.id" class="flex items-center justify-between gap-3 py-2"><div><b>{{ item.name }}</b><code class="block text-xs text-soft">{{ item.modelIdentifier ?? 'Chưa có model ID' }}</code></div>
+      <li v-for="item in opened.models" :key="item.id" class="flex flex-wrap items-center justify-between gap-3 py-2"><div class="min-w-0 flex-1"><b>{{ item.name }}</b><code v-if="editingModelId !== item.id" class="block text-xs text-soft">{{ item.modelIdentifier ?? 'Chưa có model ID' }}</code>
+          <div v-else class="mt-2 flex flex-wrap gap-2"><input v-model="editingIdentifier" class="field min-w-48 flex-1 py-1 font-mono" maxlength="200" :aria-label="`Model ID ${item.name}`" /><button class="btn px-3 py-1" :disabled="busy" :aria-label="`Lưu ID ${item.name}`" @click="saveIdentifier(item)">Lưu ID</button><button class="btn px-3 py-1" :disabled="busy" @click="editingModelId = ''">Huỷ</button></div>
+        </div>
         <button v-if="canManage && ['anthropic', 'ollama'].includes(opened.slug)" class="btn ml-auto px-3 py-1" :disabled="busy" :aria-label="`Kiểm tra ${item.name}`" @click="check(item)">Kiểm tra</button>
+        <button v-if="canManage && editingModelId !== item.id" class="btn px-3 py-1" :disabled="busy" :aria-label="`Sửa ID ${item.name}`" @click="editIdentifier(item)">Sửa ID</button>
         <button v-if="canManage" class="btn px-3 py-1" :disabled="busy" :aria-label="`${item.enabled ? 'Tắt' : 'Bật'} ${item.name}`" @click="run(() => api('PATCH', `/ai/models/${item.id}`, { enabled: !item.enabled }))">{{ item.enabled ? 'Tắt' : 'Bật' }}</button><span v-else class="text-soft">{{ item.enabled ? 'Đang bật' : 'Đang tắt' }}</span></li>
     </ul>
     <form v-if="canManage" class="grid gap-3 border-t border-line pt-5 sm:grid-cols-2" @submit.prevent="addModel">

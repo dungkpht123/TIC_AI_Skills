@@ -91,7 +91,7 @@ test('a code job: hand it over, let the test send it back once, then decide', as
   await page.getByRole('link', { name: 'Tạo quy trình' }).click();
   await button('Dùng mẫu AI sửa code và chạy test').click();
   const diagram = page.getByRole('region', { name: 'Sơ đồ' });
-  await expect(diagram.getByRole('listitem')).toHaveText([/Khi giao việc hoặc có commit/, /AI sửa code.*chưa chọn dự án/, /Chạy test.*tối đa 2 lần/, /Chờ bạn duyệt/]);
+  await expect(diagram.getByRole('listitem')).toHaveText([/Khi giao việc hoặc có commit/, /AI sửa code.*chưa chọn dự án/, /Claude Opus 5\.6.*Claude/, /Chạy test.*tối đa 2 lần/, /Chờ bạn duyệt/]);
   await diagram.getByRole('button', { name: /AI sửa code/ }).click();
   await page.getByLabel('Dự án').selectOption({ label: 'Cửa hàng' });
   await diagram.getByRole('button', { name: /Chạy test/ }).click();

@@ -40,6 +40,15 @@ test('an internal skill goes from the form to the catalog of a consumer', async 
   await consumer!.goto('/skills');
   await expect(consumer!.getByText('Không có Skill nào phù hợp')).toBeVisible();
 
+  // The inspection line counts the skill at its station, and the station filters the list.
+  await license!.reload();
+  const line = license!.getByRole('region', { name: 'Dây chuyền kiểm định' });
+  await line.getByRole('button', { name: '0 Đã phát hành' }).click();
+  await expect(license!.getByText('Không có Skill nào phù hợp')).toBeVisible();
+  await line.getByRole('button', { name: '1 Đang duyệt' }).click();
+  await expect(license!.getByRole('link', { name: 'Kiểm định thiết kế API' })).toBeVisible();
+  await expect(consumer!.getByRole('region', { name: 'Dây chuyền kiểm định' })).toHaveCount(0);
+
   await license!.getByRole('link', { name: 'Review Queue' }).click();
   await license!.getByRole('link', { name: 'Kiểm định thiết kế API' }).click();
   await button(license!, 'Đánh giá license').click();
@@ -170,6 +179,13 @@ test('AI sources: switch on, assign to an agent, and no invented figures', async
   const [manager, consumer] = await Promise.all([signIn(browser, 'agentadmin'), signIn(browser, 'consumer')]);
   await manager.getByRole('link', { name: 'AI Sources' }).click();
   await expect(manager.getByText('Chưa có dữ liệu').first()).toBeVisible();
+  await manager.getByRole('button', { name: 'Xem model của OpenAI' }).click();
+  await expect(manager.getByText('Điền model ID chưa tự kết nối nhà cung cấp này.')).toBeVisible();
+  await manager.getByRole('button', { name: 'Sửa ID GPT-5' }).click();
+  await manager.getByLabel('Model ID GPT-5').fill('gpt-5');
+  await manager.getByRole('button', { name: 'Lưu ID GPT-5' }).click();
+  await expect(manager.locator('dialog').getByText('gpt-5', { exact: true })).toBeVisible();
+  await manager.getByRole('button', { name: 'Đóng' }).click();
   for (const name of ['Claude', 'DeepSeek']) {
     await manager.getByRole('switch', { name: `Bật ${name}` }).click();
     await expect(manager.getByRole('switch', { name: `Bật ${name}` })).toBeChecked();
@@ -261,7 +277,21 @@ test('Studio: connect a folder, let an agent change it, accept some files and wr
   await author.getByRole('region', { name: 'Giao việc cho AI' }).getByRole('button', { name: 'src/trang-chu.html' }).click();
   await expect(content).toContainText('+<h1>Kho hàng</h1>');
   await expect(content).toContainText('-<h1>Kho</h1>');
+  // The preview has the proposed page, cut off from this app.
+  const preview = author.frameLocator('iframe[title="Trang của dự án"]');
+  await expect(preview.getByRole('heading', { name: 'Kho hàng' })).toBeVisible();
+  await expect(author.getByText('Gồm cả 4 thay đổi chờ duyệt.')).toBeVisible();
+  expect(await preview.locator('body').evaluate(() => { try { return String(parent.document.cookie); } catch (error) { return (error as Error).name; } })).toBe('SecurityError');
+  await button(author, 'Tìm trong mã').click();
+  await author.getByLabel('Nội dung cần tìm').fill('GHI CHÚ');
+  await author.getByRole('region', { name: 'File' }).getByRole('button', { name: /ghi-chu\.md.*Dòng 1/ }).click();
+  await expect(content).toContainText('Ghi chú cũ');
+  await button(author, 'File dự án').click();
+  await author.getByRole('region', { name: 'Giao việc cho AI' }).getByRole('button', { name: 'src/trang-chu.html' }).click();
   await shot(author, 'studio');
+  await button(author, 'Xem mã').click();
+  await expect(content).toContainText('2<h1>Kho hàng</h1>');
+  await shot(author, 'studio-code');
 
   await author.getByRole('button', { name: 'thua.txt' }).click();
   await button(author, 'Bỏ').click();
@@ -285,13 +315,69 @@ test('Studio: connect a folder, let an agent change it, accept some files and wr
   });
   expect(disk).toEqual(['<main>\r\n<h1>Kho hàng</h1>\r\n<input type="search">\r\n</main>\r\n', 'input { width: 100%; }\n', 'Sửa tay\n', null, 'MAT_KHAU=bi-mat\n']);
 
-  // The folder is still connected after a reload of the page.
+  // The folder is still connected after a reload of the page, also when the agents arrive after the project.
+  await author.route('**/api/v1/ai/agents', async (route) => { await new Promise((done) => setTimeout(done, 1000)); await route.continue(); });
   await author.reload();
   await button(author, 'Đọc lại thư mục').click();
   await expect(author.getByRole('status')).toContainText('được giữ nguyên bản AI: ghi-chu.md');
   await author.setViewportSize({ width: 390, height: 844 });
   expect(await author.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await shot(author, 'studio-mobile');
+});
+
+test('Studio with automatic approval: the person only answers, and the canvas shows the model, the skill and every step', async ({ browser }) => {
+  const [manager, author] = await Promise.all([signIn(browser, 'agentadmin'), signIn(browser, 'author')]);
+  const send = async (method: string, url: string, data?: object) => { const response = await manager.request.fetch(`/api/v1${url}`, { method, data }); expect(response.ok(), await response.text()).toBe(true); return response.json(); };
+  const ollama = (await send('GET', '/ai/providers')).find((item: any) => item.slug === 'ollama');
+  await send('PATCH', `/ai/providers/${ollama.id}`, { enabled: true });
+  const { id: primaryModelId } = await send('POST', `/ai/providers/${ollama.id}/models`, { name: 'Qwen thử', modelIdentifier: 'qwen-test' });
+  await send('PATCH', `/ai/agents/${(await send('GET', '/ai/agents')).find((item: any) => item.slug === 'code').id}`, { primaryModelId });
+
+  await author.goto('/studio');
+  await author.evaluate(async () => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('gioi-thieu', { create: true });
+    const stream = await (await root.getFileHandle('index.html', { create: true })).createWritable();
+    await stream.write('<h1>Cũ</h1>\n');
+    await stream.close();
+    Object.assign(window, { showDirectoryPicker: async () => root });
+  });
+  await button(author, 'Kết nối thư mục').click();
+  const canvas = author.getByRole('region', { name: 'Nội dung' });
+  const nodes = canvas.getByRole('listitem');
+  await expect(nodes).toHaveText([/Yêu cầu/, /Code Agent.*chưa chạy/i, /Qwen thử.*Ollama/, /File thay đổi/, /Bạn duyệt/, /Ghi vào thư mục/]);
+  await author.getByRole('switch', { name: 'Tự động duyệt' }).click();
+  await expect(author.getByRole('switch', { name: 'Tự động duyệt' })).toBeChecked();
+  // Nothing has to be chosen: the Code Agent is there already.
+  await author.getByLabel('Yêu cầu').fill('Làm trang giới thiệu');
+  await author.getByLabel('Yêu cầu').press('Enter');
+  await expect(canvas.getByRole('button', { name: /AI cần bạn trả lời/ })).toBeVisible();
+  await expect(author.getByRole('region', { name: 'Giao việc cho AI' })).toContainText('Trang giới thiệu dùng màu chủ đạo nào?');
+  await shot(author, 'flow-question');
+  await expect(author.getByLabel('Yêu cầu')).toBeFocused();
+  await author.keyboard.type('Màu xanh');
+  await author.keyboard.press('Enter');
+  await expect(nodes).toHaveText([/Yêu cầu.*Màu xanh.*\(xong\)/, /Code Agent.*Đề xuất ghi mau\.css.*\(đang chạy\)/, /qwen-test.*Ollama/, /api-design-review.*Skill.*\(xong\)/, /index\.html.*Đang soạn/, /mau\.css.*Đang soạn/, /Tự động duyệt/, /Ghi vào thư mục/]);
+  await shot(author, 'flow-running');
+  await expect(author.getByRole('status')).toContainText('Đã ghi 2 file vào thư mục gioi-thieu.');
+  await expect(nodes.filter({ hasText: '(xong)' })).toHaveCount(8);
+  await shot(author, 'flow-done');
+  expect(await author.evaluate(async () => {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('gioi-thieu');
+    return Promise.all(['index.html', 'mau.css'].map(async (name) => (await (await root.getFileHandle(name)).getFile()).text()));
+  })).toEqual(['<h1>Giới thiệu</h1>\n<link rel="stylesheet" href="mau.css">\n', 'h1 { color: green; }\n']);
+
+  // One click takes a file back, on disk too.
+  await canvas.getByRole('button', { name: /mau\.css/ }).click();
+  await button(author, 'Hoàn tác').click();
+  await expect(author.getByRole('status')).toContainText('Đã ghi 1 file');
+  expect(await author.evaluate(async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle('gioi-thieu')).getFileHandle('mau.css').then(() => true, () => false))).toBe(false);
+  await button(author, 'Quy trình').click();
+  await button(author, 'Phóng to sơ đồ').click();
+  await button(author, 'Xem vừa sơ đồ').click();
+  await author.setViewportSize({ width: 390, height: 844 });
+  await button(author, 'Quy trình').click();
+  expect(await author.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await shot(author, 'flow-mobile');
 });
 
 test('automation without n8n: describe, see the steps, change by chat and by form, and learn what is missing', async ({ browser }) => {

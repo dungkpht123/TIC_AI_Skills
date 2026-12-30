@@ -145,9 +145,41 @@ Trạng thái "Đề xuất" nghĩa là đã triển khai trong Phase 1 và ch�
 **Quyết định:**
 - `SOLO_ADMIN=true` trong `apps/api/.env` cho mọi Library Admin có tất cả quyền, và được review, duyệt, phát hành cả version do chính mình tạo hoặc import. Đây là ngoại lệ của ADR-004 và mục 4 của `PROJECT_SPEC.md`.
 - Mặc định tắt. API không khởi động nếu bật cùng `NODE_ENV=production`.
-- Mọi cổng kiểm định vẫn bắt buộc, ở API và ở trigger của database. Audit log ghi từng bước với tên người làm.
+- Khi admin này phê duyệt, đánh giá license, security, chất lượng nào chưa có thì được thay bằng chính phê duyệt đó. Bản ghi nêu rõ "Admin duyệt thẳng, không đánh giá riêng", không có điểm số, security ở mức đạt kèm điều kiện, và audit log liệt kê phần đã bỏ qua.
+- Admin này không phải nhập lý do khi đánh giá license, security, phê duyệt, từ chối, phát hành hay thu hồi. Bản ghi khi đó là "Không ghi lý do."
+- Đánh giá đã có kết luận không đạt vẫn chặn. Gói không rõ commit gốc vẫn không phát hành được. Trigger của database giữ nguyên.
 - Các vai trò khác không có thêm quyền nào.
-**Rủi ro còn lại:** không còn người thứ hai phát hiện sai sót. Khi có nhiều người dùng, đặt lại `false`.
+**Rủi ro còn lại:** không còn người thứ hai phát hiện sai sót, và skill có thể được phát hành khi chưa ai đọc license hay cảnh báo quét tĩnh. Khi có nhiều người dùng, đặt lại `false`.
+
+## ADR-023 — Agent đọc skill đã phát hành
+**Trạng thái:** Đã duyệt, theo yêu cầu của người dùng ngày 30/12/2026
+**Quyết định:**
+- Agent trong Development Studio và quy trình code thấy danh sách skill đã phát hành mà người giao việc được dùng, và đọc nội dung qua công cụ `read_skill`. Skill chưa phát hành không xuất hiện.
+- Chỉ đọc văn bản. Không có script nào của skill được chạy, và skill không mở thêm quyền cho Agent.
+- Skill nội bộ không được đưa cho model chạy ngoài máy.
+- `SOLO_ADMIN` có thêm nút "Duyệt và phát hành tất cả" ở Review Queue. Nút này gọi đúng ba bước như trang chi tiết.
+**Rủi ro còn lại:** skill được duyệt thẳng mà chưa ai đọc vẫn ảnh hưởng tới cách Agent làm việc. Chủ dự án vẫn xem và nhận từng thay đổi.
+
+## ADR-024 — Giao diện theo skill `frontend-design`
+**Trạng thái:** Đã duyệt, theo yêu cầu của người dùng ngày 30/12/2026
+**Quyết định:**
+- Điểm nhấn duy nhất là dây chuyền kiểm định (lớp `.line` trong `style.css`), dùng cho Skills Catalog, cổng kiểm định và sơ đồ Automation. Dây chỉ chuyển động khi có việc thật: skill vừa sang trạm mới, hoặc quy trình đang chạy thử.
+- Trang dự án của Development Studio theo bản mẫu IDE người dùng chọn (`apps/web/studio-ide`): cây file, thẻ file, khung xem trước, trợ lý AI. Bảng màu của bản mẫu dùng cho cả hệ thống. Terminal, nhánh Git và lịch sử chat trong bản mẫu không được đưa vào vì chưa có chức năng tương ứng.
+- Khung xem trước dựng trang HTML của dự án, gồm cả thay đổi chờ duyệt, trong `iframe` cách ly (`sandbox="allow-scripts"`, CSP `default-src 'none'`). Trang đó không đọc được phiên đăng nhập và không tải thư viện từ mạng. Import module tương đối và ảnh trong dự án chưa được hỗ trợ, giao diện liệt kê phần thiếu.
+- Màu là tín hiệu: tím bấm được, xanh lá đạt, vàng đang chờ, đỏ bị chặn. Không dùng dải màu trang trí.
+- Phông Be Vietnam Pro đi kèm qua `@fontsource/be-vietnam-pro`, không tải từ mạng ngoài.
+
+## ADR-025 — Tự động duyệt, chỉ hỏi khi cần, và sơ đồ ô nối nhau
+**Trạng thái:** Đã duyệt, theo yêu cầu của người dùng ngày 30/12/2026. Thay phần "dừng chờ duyệt" của ADR-020 khi mục này bật
+**Quyết định:**
+- Mỗi dự án có công tắc "Tự động duyệt" (`studio_projects.auto_accept`). Để trống nghĩa là: bật với admin duy nhất (ADR-022), tắt với mọi người khác.
+- Khi bật, máy chủ nhận mọi thay đổi ngay khi Agent xong, cùng cách kiểm tra xung đột như khi bấm tay. File đã bị sửa trong lúc Agent làm thì vẫn chờ chủ dự án. Audit log ghi `automatic: true`.
+- Trình duyệt tự ghi vào thư mục chỉ khi người dùng đã cho phép ghi. Trình duyệt hỏi quyền này lúc giao việc. File vừa đổi trên máy không bị ghi đè. Nút Hoàn tác trả lại cả file trên máy.
+- Quy trình code trong Automation chỉ tự nhận khi test đạt. Test hỏng luôn chờ người xem. Quy trình vẫn không ghi vào thư mục, commit hay push.
+- Agent hỏi qua công cụ `ask_owner`, câu trả lời là yêu cầu kế tiếp. Việc tự động không có công cụ này vì không có ai chờ để trả lời.
+- Quyền gửi file ra model đám mây và việc bật quy trình vẫn do người dùng tự bấm.
+- Sơ đồ ô nối nhau (`FlowCanvas.vue`, dữ liệu từ `lib/flow.ts`) thay dây chuyền ở Studio và Automation. Model và mỗi skill Agent đã đọc là một ô riêng. Trạng thái ô lấy từ lượt chạy thật.
+**Rủi ro còn lại:** không ai đọc thay đổi trước khi nó vào thư mục. Nên dùng Git trong thư mục dự án để có đường lui ngoài nút Hoàn tác.
 
 ## Điểm không khớp trong bộ đặc tả (chưa sửa file gốc)
 

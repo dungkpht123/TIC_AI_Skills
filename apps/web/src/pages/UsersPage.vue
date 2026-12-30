@@ -34,7 +34,7 @@ async function addTeam() {
 }
 </script>
 <template>
-  <div class="mb-6 flex flex-wrap items-start justify-between gap-4"><div><h1>Tài khoản</h1><p class="mt-1 text-soft">Tác giả, License Reviewer và Security Reviewer nên là những người khác nhau.</p></div><button class="btn-main" @click="open()"><AppIcon name="plus" />Thêm tài khoản</button></div>
+  <div class="mb-6 flex flex-wrap items-start justify-between gap-4"><div><h1>Tài khoản</h1><p class="mt-1 text-soft">Tác giả, License Reviewer và Security Reviewer nên là những người khác nhau.</p></div><button class="btn-main" :disabled="!data" @click="open()"><AppIcon name="plus" />Thêm tài khoản</button></div>
   <LoadState :loading="loading" :error="error" :has-data="!!data" @retry="reload">
     <div class="panel overflow-x-auto"><table class="table">
       <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Nhóm</th><th>Trạng thái</th><th><span class="sr-only">Thao tác</span></th></tr></thead>

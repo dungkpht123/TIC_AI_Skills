@@ -45,6 +45,9 @@ const deciding = ref<Decision | null>(null);
 const rationale = ref('');
 const conditionsAccepted = ref(false);
 const conditions = computed(() => (review.value?.securityReviews[0]?.status === 'pass_with_conditions' ? review.value.securityReviews[0].conditions : null));
+/** What the approval of a solo admin leaves out. */
+const skipped = computed(() => (session.me?.isSoloAdmin && review.value ? ([['licenseReviews', 'license'], ['securityReviews', 'security'], ['evaluations', 'evaluation']] as const).filter(([rows]) => !review.value[rows].length).map(([, key]) => gateNames[key]) : []));
+const serious = computed(() => review.value?.inspection.findings.filter((finding: any) => ['critical', 'high'].includes(finding.severity)).length ?? 0);
 const { busy, error: actionError, act } = useAction();
 function ask(decision: Decision) { actionError.value = null; rationale.value = ''; conditionsAccepted.value = false; deciding.value = decision; }
 async function decide() {
@@ -84,9 +87,9 @@ const history = computed(() => {
     </div>
     <AppError v-if="!deciding" class="mb-6" :error="actionError" />
 
-    <section class="mb-6" aria-label="Cổng kiểm định">
-      <ol class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-        <li v-for="gate in version.gates" :key="gate.key" class="panel border-l-4 p-4" :class="gate.passed ? 'border-l-ok' : 'border-l-line'"><div class="flex justify-between gap-2"><b>{{ gateNames[gate.key] }}</b><span :class="gate.passed ? 'text-ok' : 'text-soft'">{{ gate.passed ? 'Đạt' : 'Chưa đạt' }}</span></div><p class="mt-1 text-xs text-soft">{{ gate.detail }}</p></li>
+    <section class="panel line-box mb-6 p-5" aria-label="Cổng kiểm định">
+      <ol class="line">
+        <li v-for="gate in version.gates" :key="gate.key" :data-lamp="gate.passed ? 'ok' : undefined"><div class="flex flex-wrap items-baseline gap-x-2"><b>{{ gateNames[gate.key] }}</b><span class="text-xs" :class="gate.passed ? 'text-ok' : 'text-soft'">{{ gate.passed ? 'Đạt' : 'Chưa đạt' }}</span></div><p class="mt-1 text-xs text-soft">{{ gate.detail }}</p></li>
       </ol>
     </section>
 
@@ -98,7 +101,7 @@ const history = computed(() => {
           <ReviewForm v-if="openForm" :key="openForm" class="mt-5" :kind="openForm" :version="version" :is-external="data!.skill.sourceType !== 'internal'" @done="openForm = null; reload()" />
         </section>
         <section class="panel overflow-hidden">
-          <div class="flex flex-wrap gap-2 border-b border-line p-4"><button v-for="(item, index) in version.files" :key="item.id" class="rounded-md px-3 py-1 font-mono text-xs" :class="index === chosen ? 'bg-brand text-white' : 'bg-raised text-soft'" @click="chosen = Number(index)">{{ item.relativePath }}</button></div>
+          <div class="flex flex-wrap gap-2 border-b border-line p-4"><button v-for="(item, index) in version.files" :key="item.id" class="rounded-md px-3 py-1 font-mono text-xs" :class="index === chosen ? 'bg-action text-white' : 'bg-raised text-soft'" @click="chosen = Number(index)">{{ item.relativePath }}</button></div>
           <p class="px-4 pt-3 text-xs text-soft">Hiển thị dạng văn bản, không chạy và không render. {{ file.fileSize }} byte, SHA-256 <code class="break-all">{{ file.contentDigest }}</code></p>
           <pre class="max-h-[36rem] overflow-auto p-4 text-xs leading-relaxed whitespace-pre-wrap" tabindex="0">{{ file.content }}</pre>
         </section>
@@ -128,8 +131,9 @@ const history = computed(() => {
     <AppModal v-if="deciding" :title="`${decisions[deciding][0]} ${data!.skill.slug}@${version.version}`" @close="deciding = null">
       <form class="space-y-4" @submit.prevent="decide">
         <p v-if="deciding === 'revoke'" class="text-warn">Version bị thu hồi không thể khôi phục. Catalog sẽ quay về bản phát hành trước đó, nếu có.</p>
+        <p v-if="deciding === 'approve' && skipped.length" class="text-warn">Bỏ qua đánh giá riêng: {{ skipped.join(', ') }}. Quét tĩnh có {{ serious }} cảnh báo mức cao trở lên.</p>
         <label v-if="deciding === 'approve' && conditions" class="flex items-start gap-2 rounded-lg border border-warn/40 p-3"><input v-model="conditionsAccepted" type="checkbox" class="mt-0.5 size-4" /><span>Tôi đã đọc và chấp nhận điều kiện security: {{ conditions }}</span></label>
-        <label class="block"><span class="label">Lý do</span><textarea v-model="rationale" class="field" rows="3" maxlength="5000" required /></label>
+        <label class="block"><span class="label">Lý do{{ session.me?.isSoloAdmin ? ' (không bắt buộc)' : '' }}</span><textarea v-model="rationale" class="field" rows="3" maxlength="5000" :required="!session.me?.isSoloAdmin" /></label>
         <AppError :error="actionError" /><button class="btn-main" :disabled="busy">Xác nhận {{ decisions[deciding][0].toLowerCase() }}</button>
       </form>
     </AppModal>

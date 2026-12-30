@@ -9,6 +9,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource/be-vietnam-pro": "6.0.1",
     "@tailwindcss/vite": "4.3.5",
     "diff": "^10.0.1",
     "pinia": "4.1.0",

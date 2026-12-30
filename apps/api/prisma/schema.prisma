@@ -473,6 +473,8 @@ model StudioProject {
   name         String
   /// The owner agreed that files may be sent to a model outside this machine.
   cloudAllowed Boolean  @default(false) @map("cloud_allowed")
+  /// What an agent changes is accepted without a click. Null: only when the owner is the one admin (ADR-025).
+  autoAccept   Boolean? @map("auto_accept")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   owner    User                @relation(fields: [ownerId], references: [id], onDelete: Restrict)
@@ -517,6 +519,8 @@ model StudioRun {
   /// What the agent did so far, such as "Đọc src/app.ts".
   steps           String[]
   answer          String?
+  /// Set when the agent cannot go on without an answer of the owner.
+  question        String?
   error           String?
   inputTokens     Int             @default(0) @map("input_tokens")
   outputTokens    Int             @default(0) @map("output_tokens")

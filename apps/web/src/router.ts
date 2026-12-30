@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useSession } from './lib/session';
 
-declare module 'vue-router' { interface RouteMeta { title: string; permission?: string; open?: true } }
+declare module 'vue-router' { interface RouteMeta { title: string; permission?: string; open?: true; /** The page fills the window and brings its own way back. */ isFull?: true } }
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -20,7 +20,7 @@ export const router = createRouter({
     { path: '/duyet', component: () => import('./pages/QueuePage.vue'), meta: { title: 'Review Queue', permission: 'review.read' } },
     { path: '/ai', component: () => import('./pages/AiPage.vue'), meta: { title: 'AI Sources & Models' } },
     { path: '/studio', component: () => import('./pages/StudioPage.vue'), meta: { title: 'Development Studio', permission: 'studio.use' } },
-    { path: '/studio/:id', component: () => import('./pages/StudioProjectPage.vue'), meta: { title: 'Dự án', permission: 'studio.use' } },
+    { path: '/studio/:id', component: () => import('./pages/StudioProjectPage.vue'), meta: { title: 'Dự án', permission: 'studio.use', isFull: true } },
     { path: '/automation', component: () => import('./pages/AutomationPage.vue'), meta: { title: 'Automation Studio', permission: 'automation.use' } },
     { path: '/automation/new', component: () => import('./pages/AutomationNewPage.vue'), meta: { title: 'Tạo quy trình', permission: 'automation.use' } },
     { path: '/automation/:id', component: () => import('./pages/AutomationWorkflowPage.vue'), meta: { title: 'Quy trình', permission: 'automation.use' } },

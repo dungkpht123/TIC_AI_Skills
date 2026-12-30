@@ -81,7 +81,7 @@ Sau khi chạy `pnpm dev` lần đầu và thấy API sẵn sàng, mở PowerShe
 pnpm ollama:setup
 ```
 
-Lệnh này chạy [Ollama trên Docker](https://docs.ollama.com/docker), tải [Qwen 2.5 1.5B](https://ollama.com/library/qwen2.5:1.5b) và bật nguồn Ollama trong DB phát triển cục bộ. Chỉ Architect Agent và Code Agent chưa được phân công mới nhận model này. Lệnh không thay model đã gán. `pnpm dev` và seed thông thường không tự bật Ollama.
+Lệnh này chạy [Ollama trên Docker](https://docs.ollama.com/docker), tải [Qwen 2.5 1.5B](https://ollama.com/library/qwen2.5:1.5b) (986 MB) và bật nguồn Ollama trong DB phát triển cục bộ. Chỉ Architect Agent và Code Agent chưa được phân công mới nhận model này. Lệnh không thay model đã gán. `pnpm dev` và seed thông thường không tự bật Ollama.
 
 1. Mở [AI Sources](http://localhost:5273/ai), xem chi tiết Ollama và bấm **Kiểm tra** ở model `qwen2.5:1.5b`. Dùng tài khoản Platform Owner hoặc Agent Admin để đổi phân công.
 2. Chọn Architect Agent trong [Development Studio](http://localhost:5273/studio) để hỏi về mã nguồn hoặc khi nhờ AI soạn quy trình trong [Automation Studio](http://localhost:5273/automation). Model nhỏ phù hợp để thử các nhiệm vụ ngắn. Xem lại kết quả trước khi áp dụng.
