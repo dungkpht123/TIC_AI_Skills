@@ -14,9 +14,64 @@ A centralized, governed ecosystem for collecting, evaluating, managing and distr
 
 <br/>
 
-[Architecture](#-architecture) · [Capabilities](#-capabilities) · [Lifecycle](#-skill-lifecycle) · [Documentation](#-documentation)
+[Hướng dẫn chạy dự án](#hướng-dẫn-chạy-dự-án) · [Architecture](#architecture) · [Capabilities](#capabilities) · [Lifecycle](#skill-lifecycle) · [Documentation](#documentation)
 
 </div>
+
+---
+
+## Hướng dẫn chạy dự án
+
+Docker Compose chạy PostgreSQL tại `127.0.0.1:5440`. API NestJS và giao diện Vue chạy trực tiếp trên máy bằng `pnpm`.
+
+### 1. Cài đặt lần đầu
+
+Cài Node.js 24 và Docker Desktop, sau đó mở Docker Desktop. Chạy các lệnh dưới đây trong **PowerShell tại thư mục gốc dự án** (nơi có `docker-compose.yml`).
+
+Nếu chưa có pnpm, cài phiên bản mà dự án sử dụng bằng `npm install --global pnpm@11.14.0`.
+
+```powershell
+pnpm install
+if (-not (Test-Path apps/api/.env)) {
+    Copy-Item apps/api/.env.example apps/api/.env
+}
+```
+
+Mở `apps/api/.env` và đặt `OWNER_PASSWORD` dài ít nhất **12 ký tự** để tạo tài khoản quản trị đầu tiên. Có thể giữ nguyên `OWNER_USERNAME=owner` và hai địa chỉ kết nối cơ sở dữ liệu trong [tệp mẫu](apps/api/.env.example). Không đưa tệp `.env` vào Git.
+
+### 2. Khởi động và đăng nhập
+
+Mỗi lần chạy, mở Docker Desktop rồi dùng lệnh sau ở thư mục gốc.
+
+```powershell
+pnpm dev
+```
+
+Lệnh này đợi PostgreSQL sẵn sàng, tạo Prisma Client, áp dụng migration, nạp dữ liệu ban đầu rồi khởi động API và giao diện web. Giữ cửa sổ PowerShell mở trong khi sử dụng.
+
+| Mục đích | Địa chỉ mặc định |
+|:--|:--|
+| Đăng nhập vào ứng dụng | [http://localhost:5273/dang-nhap](http://localhost:5273/dang-nhap) |
+| Xem và thử API trên Swagger UI | [http://127.0.0.1:3200/api/docs](http://127.0.0.1:3200/api/docs) |
+| Kiểm tra API và kết nối PostgreSQL | [http://127.0.0.1:3200/api/v1/health](http://127.0.0.1:3200/api/v1/health) |
+
+Khi API kết nối được với PostgreSQL, đường dẫn kiểm tra trả về `{"status":"ok"}`. Swagger UI chỉ bật khi `NODE_ENV` khác `production`.
+
+Lần đầu đăng nhập, dùng `OWNER_USERNAME` và `OWNER_PASSWORD` đã đặt trong `.env`, sau đó đổi mật khẩu theo yêu cầu. Tài khoản quản trị chỉ được tạo khi chưa có người dùng nào. Sửa `OWNER_PASSWORD` trong `.env` sẽ không đổi mật khẩu của tài khoản đã tạo.
+
+### Chỉ chạy API và Swagger UI
+
+Sau bước cài đặt, nếu chỉ cần thử API, chạy các lệnh sau thay cho `pnpm dev`.
+
+```powershell
+pnpm db:up
+pnpm db:migrate
+pnpm --filter @tic-skills/api dev
+```
+
+### Dừng dự án
+
+Nhấn `Ctrl+C` trong PowerShell để dừng các tiến trình đang chạy. Để dừng cả PostgreSQL và giữ lại dữ liệu, chạy `docker compose stop db`.
 
 ---
 
@@ -189,6 +244,8 @@ Security and governance are built into the entire skill supply chain.
 
 | Resource | Description |
 |:--|:--|
+| [TIC AI Development Studio](docs/CLAUDE_CODE_DEVELOPMENT_STUDIO.md) | Đặc tả cho Claude Code triển khai IDE đa Agent trên localhost |
+| [TIC AI Automation Studio](docs/CLAUDE_CODE_N8N_AUTOMATION.md) | Đặc tả cho Claude Code tích hợp n8n, tạo workflow bằng tiếng Việt, chạy thử và duyệt kích hoạt |
 | [Project Specification](PROJECT_SPEC.md) | Complete product and technical requirements |
 | [Architecture](docs/ARCHITECTURE.md) | System architecture and components |
 | [Governance](docs/GOVERNANCE.md) | Approval and governance model |

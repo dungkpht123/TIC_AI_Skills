@@ -12,7 +12,8 @@ Trạng thái "Đề xuất" nghĩa là đã triển khai trong Phase 1 và ch�
 **Trạng thái:** Đề xuất
 **Quyết định:** Mock import chạy ngay trong request. File văn bản lưu trong PostgreSQL, giới hạn 50 file, 100 KB mỗi file, 1 MB mỗi version.
 **Lý do:** Không có tác vụ dài hay file nhị phân trong Phase 1. Lưu cùng database giúp digest, file và trạng thái luôn nằm trong một transaction.
-**Hệ quả:** Phase 2 thêm hàng đợi và storage. Endpoint `POST /imports/:id/cancel` cũng lùi sang Phase 2 vì chưa có gì để huỷ.
+**Cập nhật Phase 2:** vẫn chưa cần. Import một skill từ GitHub mất vài giây và có giới hạn thời gian, nên chạy trong request. Gói import có giới hạn riêng: 150 file, 500 KB mỗi file, 4 MB mỗi gói.
+**Khi nào thêm:** import nhiều skill một lượt, hoặc cần giữ file nhị phân. Endpoint `POST /imports/:id/cancel` chỉ có nghĩa từ lúc đó.
 
 ## ADR-003 — Phiên đăng nhập lưu ở server
 **Trạng thái:** Đề xuất
@@ -58,6 +59,52 @@ Trạng thái "Đề xuất" nghĩa là đã triển khai trong Phase 1 và ch�
 - Chưa tạo `distributions` và `skill_feedback` vì chưa có tính năng nào ghi vào.
 - Version dùng dạng `MAJOR.MINOR.PATCH`, chưa hỗ trợ hậu tố pre-release.
 - `canonical_digest` là SHA-256 của danh sách đường dẫn, kích thước và SHA-256 từng file. Metadata tại thời điểm gửi duyệt được lưu riêng trong `metadata_json` và cũng bất biến.
+
+## ADR-010 — AI Sources & Models chỉ là danh mục được phép dùng
+**Trạng thái:** Đề xuất
+**Bối cảnh:** Người phụ trách yêu cầu thêm màn hình quản lý nhiều nguồn AI theo ảnh mẫu, gồm cả API key, chi phí và độ ổn định.
+**Quyết định:** Lưu nguồn, model và phân công Agent trong database; mọi nguồn khởi đầu ở trạng thái tắt, Agent chưa được phân công. Không có chỗ nhập API key. Chi phí và độ ổn định ghi "Chưa có dữ liệu".
+**Lý do:** Chưa có thành phần nào gọi nhà cung cấp, nên giữ khoá lúc này chỉ thêm rủi ro, còn mọi con số chi phí sẽ là bịa.
+**Cần làm trước khi nối API thật:** kho bí mật (KMS/Vault hoặc mã hoá có quản lý khoá), đo lượng dùng, hạn mức chi phí.
+**Lưu ý:** Tên model của các hãng ngoài Anthropic lấy từ ảnh mẫu, chưa đối chiếu tài liệu hãng nên chưa có model ID.
+
+## ADR-011 — Import từ GitHub qua API, không clone và không tải ZIP của repo
+**Trạng thái:** Đề xuất
+**Quyết định:** Lấy commit SHA và cây thư mục từ `api.github.com`, rồi tải từng file từ `raw.githubusercontent.com` theo đúng SHA. Chỉ hai máy chủ này, không theo chuyển hướng.
+- Symlink, submodule và file quá lớn bị loại từ cây thư mục, trước khi tải.
+- Mỗi file được đối chiếu với mã blob của git, nên nội dung chắc chắn thuộc commit đó.
+- Khi người dùng nhập SHA, commit phải nằm trên nhánh mặc định. GitHub cho xem commit của fork qua địa chỉ repo gốc, nên thiếu bước này thì ai cũng có thể giả một commit "chính thức".
+- Repo đổi tên hoặc đổi chủ thì phải đăng ký lại nguồn.
+
+## ADR-012 — ZIP chỉ để xem xét, không phát hành được
+**Trạng thái:** Đề xuất
+**Lý do:** ZIP không chứng minh được commit gốc, trong khi cổng Provenance yêu cầu commit. Cùng nội dung có thể import lại từ GitHub để đi tiếp.
+**Hệ quả:** Ràng buộc trùng nội dung nay gồm cả commit, để bản ZIP không chặn bản GitHub.
+
+## ADR-013 — Gói import giữ nguyên bố cục gốc
+**Trạng thái:** Đề xuất
+**Bối cảnh:** Skill thật thường có `LICENSE.txt`, `reference/`, `agents/` và file ở gốc, khác bố cục chuẩn trong đặc tả.
+**Quyết định:** Bố cục lạ là cảnh báo cho gói import, vẫn là lỗi cho Skill nội bộ. Chuẩn hoá để Phase 4. File nhị phân bị từ chối cả gói, không âm thầm bỏ bớt file.
+**Ngoại lệ:** Skill không có license riêng thì lấy LICENSE ở gốc repo cùng commit và ghi chú cho người duyệt.
+
+## ADR-014 — Studio làm việc trên bản sao, trình duyệt ghi vào thư mục
+**Trạng thái:** Người phụ trách đã chọn cách ghi thẳng khi bấm nút (30/12/2026)
+**Quyết định:** Trình duyệt đọc thư mục người dùng chọn (File System Access API) và gửi bản sao lên API. API không bao giờ mở đường dẫn trên máy người dùng. AI chỉ tạo đề xuất; người dùng duyệt từng file rồi bấm nút thì trình duyệt mới ghi.
+- Trước khi ghi, nội dung trên đĩa phải đúng bằng bản đã đọc. Khác thì báo xung đột và không ghi.
+- `.env`, khoá, `node_modules`, `.git`, thư mục build, file nhị phân, file trên 300 KB hoặc có token không được nhập, và AI cũng không được ghi vào các đường dẫn đó.
+- Chỉ người tạo mở được dự án, kể cả quản trị viên cũng không xem được.
+**Khác đặc tả Studio:** `docs/CLAUDE_CODE_DEVELOPMENT_STUDIO.md` chỉ cho xuất ZIP. ZIP vẫn còn, dùng cho trình duyệt không ghi được thư mục.
+
+## ADR-015 — Studio gọi được Claude và Ollama
+**Trạng thái:** Người phụ trách đã chọn cả hai (30/12/2026). Thay phần "chưa gọi nhà cung cấp" của ADR-010.
+**Quyết định:** Khoá Claude chỉ nằm trong `ANTHROPIC_API_KEY` của máy chủ API, không có chỗ nhập trên web và không vào database. Mỗi dự án phải bấm đồng ý thì file mới được gửi ra ngoài. Ollama chỉ được ở địa chỉ loopback và model đám mây của Ollama bị từ chối. Không tự chuyển sang nhà cung cấp khác hay model dự phòng.
+**Ngoại lệ:** khi bộ lọc an toàn của Claude từ chối, API của Anthropic có thể chạy lại yêu cầu trên một model Claude khác (`fallbacks: default`).
+**Giới hạn một lượt:** 40 lần gọi, 3 triệu token, 20 phút, 60 file thay đổi. Chưa có hạn mức chi phí theo tháng; hãy đặt hạn mức chi tiêu ở trang quản lý của Anthropic.
+
+## ADR-016 — Agent chạy trong tiến trình API
+**Trạng thái:** Đề xuất
+**Quyết định:** Chưa có worker hay hàng đợi. Trang web hỏi tiến độ mỗi giây. API khởi động lại thì lượt đang chạy được ghi là lỗi. Khi dừng, trạng thái đổi trong database trước, nên kết quả đến muộn bị bỏ.
+**Khi nào thay:** cần nhiều Agent chạy song song hoặc nhiều người dùng cùng lúc.
 
 ## Điểm không khớp trong bộ đặc tả (chưa sửa file gốc)
 

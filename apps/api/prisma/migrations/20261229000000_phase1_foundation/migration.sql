@@ -394,6 +394,9 @@ ALTER TABLE "skill_versions" ADD CONSTRAINT "skill_versions_version_format" CHEC
 ALTER TABLE "skill_versions" ADD CONSTRAINT "skill_versions_commit_format" CHECK ("source_commit_sha" ~ '^[0-9a-f]{40}$');
 ALTER TABLE "skill_sources" ADD CONSTRAINT "skill_sources_verified_has_date" CHECK ("verification_status" <> 'verified' OR "last_verified_at" IS NOT NULL);
 
+-- GitHub ignores case, so the same repository must not be registered twice in different case.
+CREATE UNIQUE INDEX "skill_sources_url_any_case" ON "skill_sources" (lower("canonical_url"));
+
 -- History is append-only.
 CREATE FUNCTION forbid_history_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -451,6 +454,7 @@ BEGIN
 
   IF NEW.lifecycle_state = 'published' AND OLD.lifecycle_state <> 'published' THEN
     IF OLD.lifecycle_state <> 'approved'
+      OR (NEW.source_commit_sha IS NULL AND (SELECT source_type FROM skills WHERE id = NEW.skill_id) <> 'internal')
       OR NOT COALESCE((SELECT status IN ('approved_internal_use', 'approved_redistribution') AND internal_use_allowed
                        FROM license_reviews WHERE skill_version_id = NEW.id ORDER BY id DESC LIMIT 1), false)
       OR NOT COALESCE((SELECT status IN ('pass', 'pass_with_conditions')

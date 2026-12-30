@@ -1,0 +1,177 @@
+{
+  "providers": [
+    {
+      "slug": "anthropic",
+      "name": "Claude",
+      "vendor": "Anthropic",
+      "description": "Phân tích, lập kế hoạch và mã nguồn.",
+      "hosting": "cloud",
+      "models": [
+        {
+          "name": "Claude Fable 5.2",
+          "modelIdentifier": "claude-fable-5-2"
+        },
+        {
+          "name": "Claude Opus 5.6",
+          "modelIdentifier": "claude-opus-5-6"
+        },
+        {
+          "name": "Claude Sonnet 5.6",
+          "modelIdentifier": "claude-sonnet-5-6"
+        },
+        {
+          "name": "Claude Haiku 5.5",
+          "modelIdentifier": "claude-haiku-5-5"
+        }
+      ]
+    },
+    {
+      "slug": "openai",
+      "name": "OpenAI",
+      "vendor": "OpenAI",
+      "description": "Đa năng: lập trình, suy luận, dữ liệu, đa phương tiện.",
+      "hosting": "cloud",
+      "models": [
+        {
+          "name": "GPT-5"
+        },
+        {
+          "name": "o4-mini"
+        },
+        {
+          "name": "GPT-4.1"
+        }
+      ]
+    },
+    {
+      "slug": "google",
+      "name": "Gemini",
+      "vendor": "Google",
+      "description": "Đa phương tiện và phân tích dữ liệu.",
+      "hosting": "cloud",
+      "models": [
+        {
+          "name": "Gemini 2.5 Pro"
+        },
+        {
+          "name": "Gemini 2.5 Flash"
+        }
+      ]
+    },
+    {
+      "slug": "meta",
+      "name": "Llama",
+      "vendor": "Meta",
+      "description": "Trọng số mở, có thể tự triển khai.",
+      "hosting": "cloud",
+      "models": [
+        {
+          "name": "Llama 3.3 70B"
+        },
+        {
+          "name": "Llama 3.1 8B"
+        }
+      ]
+    },
+    {
+      "slug": "mistral",
+      "name": "Mistral AI",
+      "vendor": "Mistral AI",
+      "description": "Tốc độ cao, chi phí hợp lý.",
+      "hosting": "cloud",
+      "models": [
+        {
+          "name": "Mistral Large"
+        },
+        {
+          "name": "Mistral Medium"
+        }
+      ]
+    },
+    {
+      "slug": "deepseek",
+      "name": "DeepSeek",
+      "vendor": "DeepSeek",
+      "description": "Lập trình và suy luận toán học.",
+      "hosting": "cloud",
+      "models": [
+        {
+          "name": "DeepSeek-V3"
+        },
+        {
+          "name": "DeepSeek-R1"
+        }
+      ]
+    },
+    {
+      "slug": "xai",
+      "name": "Grok",
+      "vendor": "xAI",
+      "description": "Tìm kiếm thời gian thực và phân tích dữ liệu mạng.",
+      "hosting": "cloud",
+      "models": [
+        {
+          "name": "Grok-4"
+        },
+        {
+          "name": "Grok-3"
+        }
+      ]
+    },
+    {
+      "slug": "cohere",
+      "name": "Cohere",
+      "vendor": "Cohere",
+      "description": "Embeddings, RAG và xử lý ngôn ngữ doanh nghiệp.",
+      "hosting": "cloud",
+      "models": [
+        {
+          "name": "Command R+"
+        },
+        {
+          "name": "Embed v3"
+        }
+      ]
+    },
+    {
+      "slug": "ollama",
+      "name": "Ollama",
+      "vendor": "Ollama",
+      "description": "Chạy model ngay trong hạ tầng nội bộ.",
+      "hosting": "local",
+      "models": [
+        {
+          "name": "Qwen 2.5"
+        },
+        {
+          "name": "Llama 3.2"
+        },
+        {
+          "name": "Phi 4"
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "slug": "architect",
+      "name": "Architect Agent"
+    },
+    {
+      "slug": "code",
+      "name": "Code Agent"
+    },
+    {
+      "slug": "data",
+      "name": "Data Agent"
+    },
+    {
+      "slug": "design",
+      "name": "Design Agent"
+    },
+    {
+      "slug": "review",
+      "name": "Review Agent"
+    }
+  ]
+}

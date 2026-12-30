@@ -1,6 +1,6 @@
 # Kế hoạch triển khai — TIC AI Skills Library
 
-Phạm vi lần bàn giao này: **chỉ Phase 1**, cộng thêm cổng kiểm định (license, security, evaluation, approval) theo yêu cầu "hoàn thành Registry và cơ chế kiểm định trước, thu thập sau". Các quyết định được giải thích trong [DECISIONS.md](DECISIONS.md).
+Trạng thái ngày 30/12/2026: Phase 1 và Phase 2 đã triển khai, chờ nghiệm thu. Phase 1 gồm cả cổng kiểm định (license, security, evaluation, approval) theo yêu cầu "hoàn thành Registry và cơ chế kiểm định trước, thu thập sau". Các quyết định được giải thích trong [DECISIONS.md](DECISIONS.md).
 
 ## 1. Kết quả khảo sát (Phase 0)
 
@@ -8,7 +8,7 @@ Phạm vi lần bàn giao này: **chỉ Phase 1**, cộng thêm cổng kiểm đ
 |---|---|
 | Repo TIC AI Product Studio | **Không tìm thấy** trên máy phát triển. Thư mục này chỉ có 23 file đặc tả, không có mã ứng dụng. |
 | Kiến trúc, auth, dữ liệu sẵn có để tái sử dụng | Không có. Phase 1 dựng độc lập và ghi rõ điểm sẽ nối vào Studio (ADR-001, ADR-003). |
-| File đặc tả gốc | Giữ nguyên nội dung, không sửa. |
+| File đặc tả gốc | Không sửa. `README.md` được người phụ trách viết lại trong lúc triển khai và giữ nguyên bản đó. |
 | Định dạng chính thức và khả năng của Claude Code, Codex, Cursor | **Chưa xác minh.** Chỉ cần khi viết adapter (Phase 7). Hệ thống không tuyên bố tương thích với agent nào. |
 
 ## 2. Phạm vi Phase 1
@@ -24,7 +24,8 @@ Phạm vi lần bàn giao này: **chỉ Phase 1**, cộng thêm cổng kiểm đ
 | 7 | Mock Import Adapter | Chạy đủ luồng cách ly mà không dùng mạng; không thể phát hành kết quả mock |
 | 8 | Hàng đợi duyệt và cổng phát hành | Thiếu bất kỳ cổng nào thì không phát hành được, kể cả khi ghi thẳng vào database |
 | 9 | Audit log | Chỉ ghi thêm; không chứa nội dung skill hay bí mật |
-| 10 | Test | Tích hợp qua HTTP với PostgreSQL thật, và E2E trên trình duyệt |
+| 10 | AI Sources & Models (bổ sung theo yêu cầu 29/12/2026) | Bật/tắt nguồn và model, phân công cho Agent; không hiển thị số liệu chưa đo được |
+| 11 | Test | Tích hợp qua HTTP với PostgreSQL thật, và E2E trên trình duyệt |
 
 ## 3. Vòng đời version
 
@@ -49,15 +50,44 @@ Cổng phát hành (tất cả đều bắt buộc, không có cơ chế ngoại
 
 ## 4. Ngoài phạm vi (chưa làm)
 
-- Phase 2: GitHub connector, ZIP upload, object storage, hàng đợi Redis/BullMQ.
+- Hàng đợi Redis/BullMQ và object storage: lùi lại, xem ADR-002.
 - Phase 3: phát hiện SPDX tự động, secret scanner chuyên dụng (Gitleaks), quy trình ngoại lệ hai người duyệt.
 - Phase 4: chuẩn hoá tự động và so sánh khác biệt.
 - Phase 5: đóng gói, deprecate, rollback, kênh cập nhật.
 - Phase 6–7: chạy đánh giá trong sandbox; adapter cho Claude Code, Codex, Cursor.
 - Phase 8–10: SSO, thông báo, RAG, phân tích sử dụng. CLI.
 
-## 5. Điều kiện để sang Phase 2
+## 5. Phase 2 — Import vào vùng cách ly
 
-1. Người phụ trách chạy hết danh sách kiểm tra trong [docs/PHASE1_REPORT.md](docs/PHASE1_REPORT.md) và chấp thuận.
-2. Chốt các câu hỏi mở ở cuối `DECISIONS.md`.
-3. Phase 2 bắt đầu với **một** nguồn và vài skill, chưa thu thập hàng loạt.
+| Tiêu chí trong đặc tả | Trạng thái |
+|---|---|
+| Candidate vào vùng cách ly | Đạt, từ GitHub và ZIP |
+| Lưu đúng nguồn gốc và digest | Đạt với GitHub. ZIP không có commit nên không phát hành được |
+| Từ chối gói không an toàn | Đạt |
+| Xem file dạng văn bản trơ | Đạt |
+
+Chi tiết và danh sách kiểm tra: [docs/PHASE2_REPORT.md](docs/PHASE2_REPORT.md).
+
+## 6. Trước khi thu thập hàng loạt
+
+1. Người thật duyệt trọn vẹn 3 đến 5 skill để đo thời gian và chỉnh quy tắc quét.
+2. Phân công người cho từng vai trò duyệt.
+3. Làm Phase 3 (Gitleaks, phát hiện SPDX) để giảm việc tay cho người duyệt.
+4. Khi đó mới thêm hàng đợi và import nhiều skill một lượt.
+
+## 7. Development Studio, phần đầu
+
+Đối chiếu với tám chức năng trong [đặc tả Studio](docs/CLAUDE_CODE_DEVELOPMENT_STUDIO.md):
+
+| Chức năng | Trạng thái |
+|---|---|
+| 3.1 Mở dự án | Thư mục trên máy: xong. ZIP và Git: chưa làm |
+| 3.2 Phân tích dự án | Hỏi Architect Agent. Chưa có sơ đồ hay chỉ mục |
+| 3.3 Giao việc | Xong phần giao việc và nhớ 5 yêu cầu trước. Chưa đính kèm file |
+| 3.4 Nhiều Agent | Năm Agent, mỗi lượt một Agent. Chưa chạy song song |
+| 3.5 Theo dõi thay đổi | Tiến độ, diff, duyệt và hoàn tác theo file. Chưa duyệt theo đoạn, chưa sửa tay |
+| 3.6 Chen ngang | Dừng và chặn kết quả muộn. Chưa có đổi kế hoạch giữa chừng |
+| 3.7 Chạy kiểm thử | Chưa làm. AI không chạy được lệnh nào |
+| 3.8 Commit và triển khai | Chưa làm. Ghi về thư mục rồi dùng Git như bình thường |
+
+Chưa kiểm chứng với model thật: máy phát triển chưa có khoá Claude và chưa cài Ollama.

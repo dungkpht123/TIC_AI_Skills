@@ -7,6 +7,8 @@
     "strict": true,
     // The fields of a DTO are filled in by the validation pipe, not by a constructor.
     "strictPropertyInitialization": false,
+    // Otherwise a DTO field that was not sent exists as `undefined` and overwrites the stored value in a spread.
+    "useDefineForClassFields": false,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitReturns": true,

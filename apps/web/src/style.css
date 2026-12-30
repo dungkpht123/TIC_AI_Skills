@@ -1,0 +1,41 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-page: #0a0c1b;
+  --color-panel: #11142a;
+  --color-raised: #1b1f3d;
+  --color-line: #2a2f55;
+  --color-ink: #eef0ff;
+  --color-soft: #a3a9cc;
+  --color-brand: #6d5df6;
+  --color-brand-2: #5b86ff;
+  --color-ok: #3ddc97;
+  --color-warn: #ffc163;
+  --color-bad: #ff7d8c;
+  --font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+}
+
+@layer base {
+  body { @apply bg-page text-ink font-sans text-sm antialiased; }
+  h1 { @apply text-2xl font-bold tracking-tight; }
+  h2 { @apply text-base font-semibold; }
+  button, select, summary { cursor: pointer; }
+  button:disabled { @apply cursor-not-allowed opacity-50; }
+  :focus-visible { outline: 2px solid var(--color-brand-2); outline-offset: 2px; }
+}
+@layer components {
+  .panel { @apply rounded-xl border border-line bg-panel; }
+  .btn-main { @apply btn border-transparent bg-linear-to-r from-[#6a4ff0] to-[#4169e8] text-white hover:brightness-110; }
+  .btn-bad { @apply btn border-bad/40 text-bad hover:border-bad; }
+  .field { @apply w-full rounded-lg border border-line bg-page px-3 py-2 text-ink placeholder:text-soft/70; }
+  .label { @apply mb-1 block font-medium text-soft; }
+  .table { @apply w-full text-left; }
+  .table th { @apply border-b border-line px-4 py-3 font-medium whitespace-nowrap text-soft; }
+  .table td { @apply border-b border-line/50 px-4 py-3 align-top; }
+  .table tr:last-child td { @apply border-0; }
+  .link { @apply font-medium text-[#9db4ff] hover:underline; }
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-raised px-4 py-2 font-medium whitespace-nowrap transition-colors hover:border-brand-2;
+}

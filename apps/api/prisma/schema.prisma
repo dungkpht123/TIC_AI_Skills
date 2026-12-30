@@ -155,6 +155,8 @@ model User {
   evaluations     Evaluation[]
   approvals       Approval[]
   auditLogs       AuditLog[]
+  studioProjects  StudioProject[]
+  studioRuns      StudioRun[]
 
   @@map("users")
 }
@@ -210,6 +212,8 @@ model ImportJob {
   packageDigest     String?      @map("package_digest")
   fileCount         Int          @default(0) @map("file_count")
   errorReport       String[]     @map("error_report")
+  /// Things a reviewer should know about how the package was put together.
+  notices           String[]
   skillVersionId    String?      @unique @map("skill_version_id") @db.Uuid
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   completedAt       DateTime?    @map("completed_at") @db.Timestamptz(3)
@@ -284,7 +288,8 @@ model SkillVersion {
   approvals       Approval[]
 
   @@unique([skillId, version])
-  @@unique([canonicalDigest, skillId])
+  /// NULLS NOT DISTINCT in the database, so internal content cannot repeat either.
+  @@unique([canonicalDigest, skillId, sourceCommitSha])
   @@index([lifecycleState])
   @@map("skill_versions")
 }
@@ -384,6 +389,56 @@ model Approval {
   @@map("approvals")
 }
 
+enum AiHosting {
+  cloud
+  local
+}
+
+/// Which AI vendors and models TIC allows. Holds no API keys and makes no calls.
+model AiProvider {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  slug        String    @unique
+  name        String
+  vendor      String
+  description String
+  hosting     AiHosting
+  enabled     Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  models      AiModel[]
+
+  @@map("ai_providers")
+}
+
+model AiModel {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  providerId      String    @map("provider_id") @db.Uuid
+  name            String
+  /// The id the vendor's API expects. Empty until a person has checked it.
+  modelIdentifier String?   @map("model_identifier")
+  enabled         Boolean   @default(true)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  provider    AiProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  primaryOf   AiAgent[]  @relation("primary")
+  fallbackOf  AiAgent[]  @relation("fallback")
+
+  @@unique([providerId, name])
+  @@map("ai_models")
+}
+
+model AiAgent {
+  id              String  @id @default(uuid(7)) @db.Uuid
+  slug            String  @unique
+  name            String
+  primaryModelId  String? @map("primary_model_id") @db.Uuid
+  fallbackModelId String? @map("fallback_model_id") @db.Uuid
+
+  primaryModel  AiModel? @relation("primary", fields: [primaryModelId], references: [id], onDelete: Restrict)
+  fallbackModel AiModel? @relation("fallback", fields: [fallbackModelId], references: [id], onDelete: Restrict)
+
+  @@map("ai_agents")
+}
+
 model AuditLog {
   id               String    @id @default(uuid(7)) @db.Uuid
   actorType        ActorType @map("actor_type")
@@ -402,4 +457,88 @@ model AuditLog {
   @@index([createdAt])
   @@index([actorId])
   @@map("audit_logs")
+}
+
+/// A copy of a folder on someone's computer. Only its owner can open it.
+model StudioProject {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  ownerId      String   @map("owner_id") @db.Uuid
+  name         String
+  /// The owner agreed that files may be sent to a model outside this machine.
+  cloudAllowed Boolean  @default(false) @map("cloud_allowed")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  files StudioFile[]
+  runs  StudioRun[]
+
+  @@index([ownerId])
+  @@map("studio_projects")
+}
+
+model StudioFile {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  projectId   String  @map("project_id") @db.Uuid
+  path        String
+  /// What the folder on disk held when it was last read or written. Null: not on disk.
+  diskContent String? @map("disk_content")
+  /// The content with every accepted change. Null: deleted.
+  content     String?
+
+  project StudioProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, path])
+  @@map("studio_files")
+}
+
+enum StudioRunStatus {
+  running
+  completed
+  failed
+  cancelled
+}
+
+model StudioRun {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  projectId       String          @map("project_id") @db.Uuid
+  startedById     String          @map("started_by") @db.Uuid
+  agentSlug       String          @map("agent_slug")
+  modelIdentifier String          @map("model_identifier")
+  request         String
+  status          StudioRunStatus @default(running)
+  /// What the agent did so far, such as "Đọc src/app.ts".
+  steps           String[]
+  answer          String?
+  error           String?
+  inputTokens     Int             @default(0) @map("input_tokens")
+  outputTokens    Int             @default(0) @map("output_tokens")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt      DateTime?       @map("finished_at") @db.Timestamptz(3)
+
+  project   StudioProject  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  startedBy User           @relation(fields: [startedById], references: [id], onDelete: Restrict)
+  changes   StudioChange[]
+
+  @@index([projectId])
+  @@map("studio_runs")
+}
+
+enum StudioDecision {
+  proposed
+  accepted
+  rejected
+}
+
+model StudioChange {
+  id       String         @id @default(uuid(7)) @db.Uuid
+  runId    String         @map("run_id") @db.Uuid
+  path     String
+  before   String?
+  after    String?
+  decision StudioDecision @default(proposed)
+
+  run StudioRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, path])
+  @@map("studio_changes")
 }
