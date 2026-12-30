@@ -12,7 +12,7 @@ export class OllamaAdapter implements ModelAdapter {
   async check(model: string) {
     const { models } = (await (await this.request('/api/tags')).json()) as { models: { name: string; remote_host?: string; remote_model?: string }[] };
     const found = models.find(({ name }) => name === model || name === `${model}:latest`);
-    if (!found) throw new AiError('AI_MODEL_MISSING', `Ollama chưa có model ${model}. Hãy chạy: ollama pull ${model}`);
+    if (!found) throw new AiError('AI_MODEL_MISSING', `Ollama chưa có model ${model}. Với Docker, chạy docker compose exec ollama ollama pull ${model}. Nếu cài trực tiếp, chạy ollama pull ${model}.`);
     if (found.remote_host || found.remote_model) throw new AiError('AI_NOT_LOCAL', 'Model này chạy trên máy chủ của Ollama, không phải trên máy bạn.');
   }
 
@@ -66,9 +66,10 @@ export class OllamaAdapter implements ModelAdapter {
       response = await fetch(config.ollamaUrl + path, { redirect: 'error', ...init });
     } catch (error) {
       if (init.signal?.aborted) throw error;
-      throw new AiError('AI_OFFLINE', 'Không kết nối được Ollama. Hãy cài và mở Ollama trên máy này.');
+      throw new AiError('AI_OFFLINE', 'Không kết nối được Ollama. Chạy pnpm ollama:up hoặc mở Ollama đã cài trên máy này.');
     }
     if (response.status === 404) throw new AiError('AI_MODEL_MISSING', 'Ollama không tìm thấy model này.');
+    if (response.status === 503) throw new AiError('AI_BUSY', 'Ollama đang bận. Hãy đợi lượt chạy hiện tại hoàn thành rồi thử lại.');
     if (!response.ok) throw new AiError('AI_FAILED', 'Ollama không chạy được model này. Model có thể không hỗ trợ gọi công cụ.');
     return response;
   }

@@ -45,7 +45,7 @@ export async function readZip(archive: Buffer): Promise<{ files: PackageFile[]; 
   return { files, notices };
 }
 
-async function* entries(zip: ZipFile): AsyncGenerator<Entry> {
+export async function* entries(zip: ZipFile): AsyncGenerator<Entry> {
   for (;;) {
     const entry = await new Promise<Entry | null>((resolve, reject) => {
       const done = () => { zip.off('entry', onEntry); zip.off('end', onEnd); zip.off('error', onError); };
@@ -60,7 +60,7 @@ async function* entries(zip: ZipFile): AsyncGenerator<Entry> {
   }
 }
 
-async function read(zip: ZipFile, entry: Entry): Promise<Buffer> {
+export async function read(zip: ZipFile, entry: Entry): Promise<Buffer> {
   const stream = await new Promise<NodeJS.ReadableStream>((resolve, reject) => zip.openReadStream(entry, (error, result) => (error ? reject(error) : resolve(result))));
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(chunk as Buffer);

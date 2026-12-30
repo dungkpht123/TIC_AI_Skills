@@ -19,7 +19,7 @@ router.onError(() => { isUnreachable.value = true; });
 
 const items = computed(() => ([
   ['/skills', 'Skills Catalog', 'library'], ['/nguon', 'Source Registry', 'source'], ['/import', 'Import Center', 'download', 'import.read'], ['/duyet', 'Review Queue', 'review', 'review.read'],
-  ['/studio', 'Development Studio', 'code', 'studio.use'], ['/ai', 'AI Sources', 'model'], ['/audit', 'Audit Logs', 'audit', 'audit.read'], ['/tai-khoan', 'Tài khoản', 'users', 'user.manage'],
+  ['/studio', 'Development Studio', 'code', 'studio.use'], ['/automation', 'Automation Studio', 'bolt', 'automation.use'], ['/ai', 'AI Sources', 'model'], ['/audit', 'Audit Logs', 'audit', 'audit.read'], ['/tai-khoan', 'Tài khoản', 'users', 'user.manage'],
 ] as const).filter(([, , , permission]) => !permission || session.can(permission)));
 const hasMenu = computed(() => session.me && !session.me.mustChangePassword);
 const reload = () => location.reload();

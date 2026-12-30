@@ -73,6 +73,71 @@ pnpm --filter @tic-skills/api dev
 
 Nhấn `Ctrl+C` trong PowerShell để dừng các tiến trình đang chạy. Để dừng cả PostgreSQL và giữ lại dữ liệu, chạy `docker compose stop db`.
 
+### Ollama trên Docker (tuỳ chọn)
+
+Sau khi chạy `pnpm dev` lần đầu và thấy API sẵn sàng, mở PowerShell thứ hai tại thư mục gốc. Nếu đã có Ollama cài trực tiếp trên máy ở cổng 11434, dùng [hướng dẫn cấu hình thủ công](docs/DEVELOPMENT.md#development-studio) để tránh trùng cổng.
+
+```powershell
+pnpm ollama:setup
+```
+
+Lệnh này chạy [Ollama trên Docker](https://docs.ollama.com/docker), tải [Qwen 2.5 1.5B](https://ollama.com/library/qwen2.5:1.5b) và bật nguồn Ollama trong DB phát triển cục bộ. Chỉ Architect Agent và Code Agent chưa được phân công mới nhận model này. Lệnh không thay model đã gán. `pnpm dev` và seed thông thường không tự bật Ollama.
+
+1. Mở [AI Sources](http://localhost:5273/ai), xem chi tiết Ollama và bấm **Kiểm tra** ở model `qwen2.5:1.5b`. Dùng tài khoản Platform Owner hoặc Agent Admin để đổi phân công.
+2. Chọn Architect Agent trong [Development Studio](http://localhost:5273/studio) để hỏi về mã nguồn hoặc khi nhờ AI soạn quy trình trong [Automation Studio](http://localhost:5273/automation). Model nhỏ phù hợp để thử các nhiệm vụ ngắn. Xem lại kết quả trước khi áp dụng.
+3. Những lần sau, dùng `pnpm ollama:up` để bật lại và `pnpm ollama:down` để dừng. Model đã tải được giữ trên volume riêng.
+
+Ollama dùng `http://127.0.0.1:11434`, chỉ chạy cục bộ, giới hạn 4 CPU, 2,25 GiB RAM, một model và một yêu cầu xử lý tại một thời điểm. Sau một phút không dùng, Ollama giải phóng model khỏi bộ nhớ. Nếu cần giảm RAM hơn nữa, thử đặt `OLLAMA_CONTEXT=4096` trong `apps/api/.env` rồi khởi động lại API.
+
+### Automation Studio với n8n (tuỳ chọn)
+
+n8n tự động hoá quy trình code: bạn giao việc hoặc commit, AI sửa trên bản sao, test chạy trong container, hỏng thì AI sửa lại, rồi **dừng chờ bạn duyệt**. Trang: [http://localhost:5273/automation](http://localhost:5273/automation). Đã kiểm chứng với **n8n 2.49.9** (`docker.n8n.io/n8nio/n8n:2.49.9`). Không cấu hình phần này thì các phần khác vẫn chạy như cũ, và vẫn soạn được bản nháp.
+
+**Cấu hình một lần**
+
+1. Mở Docker Desktop, chạy `pnpm automation:up`. Lần đầu lệnh này tạo hai khoá mã hoá trong tệp `.env` ở thư mục gốc và không thay khoá đã có.
+2. Mở [http://localhost:5678](http://localhost:5678) (n8n thật) và [http://localhost:5679](http://localhost:5679) (n8n thử). Ở mỗi nơi, tạo tài khoản đầu tiên rồi vào Settings, n8n API để tạo một API key.
+3. Trong `apps/api/.env`, điền `N8N_API_KEY`, `N8N_PREVIEW_API_KEY` và đặt `AUTOMATION_ENABLED=true`. Khởi động lại `pnpm dev`.
+4. Mở Automation Studio bằng tài khoản Platform Owner hoặc Agent Admin, bấm **Kiểm tra môi trường thử**.
+
+Quyền tối thiểu của API key, nếu bản n8n của bạn cho chọn: workflow (create, read, list, update, delete, activate, deactivate), execution (read, list), credential (list; riêng n8n thử thêm create, delete).
+
+**Tự động sửa code và chạy test**
+
+1. Trong Development Studio, kết nối thư mục dự án. Nếu Agent dùng model đám mây, cho phép gửi file của dự án đó.
+2. Automation Studio → Tạo quy trình → mẫu **AI sửa code và chạy test**. Chọn dự án, sửa lệnh chuẩn bị và lệnh test, **Lưu**, **Chạy thử**, **Duyệt và bật tự động**.
+3. Khởi động bằng một trong ba cách:
+   - gõ yêu cầu ở khung **Giao việc**;
+   - commit: bấm **Khi có commit, webhook** → **Tạo khoá**, lưu đoạn Git hook thành `.git/hooks/post-commit`. Commit được test trước; đạt thì dừng và không gọi AI;
+   - webhook: dùng lệnh PowerShell có sẵn ở cùng chỗ đó.
+4. Khi hiện **Chờ bạn duyệt**, bấm **Xem và duyệt thay đổi**, nhận từng file rồi **Ghi vào thư mục**. Quy trình không tự ghi, commit hay push.
+
+Test chạy trong container Docker (Node.js 24, Python 3.13 hoặc .NET 9), không gắn thư mục nào của máy. Lệnh chuẩn bị chạy với code hiện có của bạn và có mạng. Mạng bị ngắt trước khi thay đổi của AI được đưa vào, nên AI thêm thư viện mới thì test sẽ không tìm thấy thư viện đó. File nhị phân, `.env` và file lớn hơn 300 KB không có trong container.
+
+**Hai mẫu báo cáo doanh thu** vẫn dùng được nếu cần:
+
+**Ví dụ 1, webhook, không cần tài khoản ngoài:** Tạo quy trình → mẫu **Tính doanh thu qua webhook** → **Chạy thử** → **Duyệt và bật tự động**. Bấm bước đầu của sơ đồ để chép địa chỉ, rồi gọi:
+
+```powershell
+$body = @{ reportDate = '2026-06-14'; orders = @(
+  @{ status = 'paid'; amountVnd = 120000; paidAt = '2026-06-14T09:00:00+07:00' },
+  @{ status = 'paid'; amountVnd = 230000; paidAt = '2026-06-14T18:30:00+07:00' },
+  @{ status = 'cancelled'; amountVnd = 500000; paidAt = $null },
+  @{ status = 'paid'; amountVnd = 99000; paidAt = '2026-06-15T00:00:00+07:00' }) } | ConvertTo-Json
+Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $body -Uri '<địa chỉ webhook>'
+# date 2026-06-14, count 2, totalVnd 350000, currency VND
+```
+
+**Ví dụ 2, báo cáo hằng ngày qua Telegram:** trong n8n thật, tạo thông tin xác thực **Telegram API** và **Header Auth** (khoá của API đơn hàng). Tại Automation Studio bấm **Kết nối** để đăng ký nguồn đơn và nhóm nhận tin. Tạo quy trình từ mẫu **Doanh thu hôm qua** hoặc bằng mô tả, chọn hai kết nối, chạy thử rồi duyệt. Chưa có kết nối thì vẫn chạy thử được với dữ liệu mẫu.
+
+**Vận hành**
+
+- `pnpm automation:down` dừng n8n và giữ nguyên dữ liệu. Khi n8n dừng, lịch không chạy và lượt bị lỡ không được chạy bù.
+- Sao lưu hai volume `tic-skills_n8n`, `tic-skills_n8n_preview` **cùng với** tệp `.env` ở thư mục gốc. Mất khoá thì không đọc lại được thông tin xác thực.
+- Đổi API key: tạo khoá mới trong n8n, thay trong `apps/api/.env`, khởi động lại API, rồi xoá khoá cũ.
+
+**Kiểm thử với n8n thật:** `pnpm test:automation` dựng bộ n8n riêng (cổng 5688 đến 5690, volume mới), chạy xong thì xoá, không đụng n8n của bạn. Mất khoảng năm phút vì phải chờ lịch chạy thật, và cần Internet để tải image cùng một gói npm nhỏ. Lỗi thường gặp và cách xử lý nằm trong [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#automation-studio).
+
 ---
 
 ## The Vision
@@ -227,8 +292,8 @@ Security and governance are built into the entire skill supply chain.
 
 | Phase | Milestone | Status |
 |:--:|:--|:--|
-| 01 | Core Platform & Skills Registry | Planned |
-| 02 | GitHub Collection Engine | Planned |
+| 01 | Core Platform & Skills Registry | Implemented — awaiting acceptance |
+| 02 | GitHub Collection Engine | Present in workspace — outside this Phase 1 verification |
 | 03 | License & Security Governance | Planned |
 | 04 | Skill Standardization | Planned |
 | 05 | Versioning & Release Management | Planned |

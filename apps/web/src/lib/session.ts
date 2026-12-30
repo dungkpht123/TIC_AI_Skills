@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { api, ApiError } from './api';
 
-export interface Me { id: string; username: string; fullName: string; roles: string[]; teamId: string | null; mustChangePassword: boolean; permissions: string[] }
+export interface Me { id: string; username: string; fullName: string; roles: string[]; teamId: string | null; mustChangePassword: boolean; permissions: string[]; isSoloAdmin: boolean }
 
 export const useSession = defineStore('session', () => {
   const me = ref<Me | null>(null);

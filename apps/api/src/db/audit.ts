@@ -7,10 +7,10 @@ type Value = string | number | boolean | null | string[];
  * Metadata holds ids, states, digests and field names. Never pass skill contents, rationale, passwords or tokens.
  */
 export async function audit(db: Db, action: string, resourceType: string, resourceId: string | null, metadata: Record<string, Value> = {}) {
-  const { user, correlationId } = context();
+  const { user, isSystem, correlationId } = context();
   await db.auditLog.create({
     data: {
-      actorType: user ? 'user' : 'anonymous', actorId: user?.id ?? null, actorRoles: user?.roles ?? [],
+      actorType: user ? 'user' : isSystem ? 'system' : 'anonymous', actorId: user?.id ?? null, actorRoles: user?.roles ?? [],
       action, resourceType, resourceId, metadataRedacted: metadata, correlationId,
     },
   });

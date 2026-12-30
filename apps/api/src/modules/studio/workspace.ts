@@ -33,9 +33,11 @@ export class Workspace {
   private readonly files: Map<string, string>;
   private readonly original: ReadonlyMap<string, string>;
 
-  constructor(files: Iterable<[string, string]>, canWrite: boolean) {
+  /** `earlier` are changes of a run that this one goes on with. */
+  constructor(files: Iterable<[string, string]>, canWrite: boolean, earlier: Change[] = []) {
     this.original = new Map(files);
     this.files = new Map(this.original);
+    for (const { path, after } of earlier) if (after === null) this.files.delete(path); else this.files.set(path, after);
     this.tools = canWrite ? [...readTools, ...writeTools] : readTools;
   }
 

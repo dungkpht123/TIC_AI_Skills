@@ -9,9 +9,9 @@ import { Id, RefId, Text } from '../../common/dto.ts';
 import { fail, found, rule } from '../../common/errors.ts';
 import { audit } from '../../db/audit.ts';
 import { type Db, PrismaService } from '../../db/prisma.service.ts';
-import { Prisma } from '../../generated/prisma/client.ts';
-import { contentProblem, digest, IGNORED_FOLDERS, LIMITS, pathProblem, PRIVATE_FILE, samePath } from './files.ts';
+import { digest, IGNORED_FOLDERS, LIMITS, PRIVATE_FILE } from './files.ts';
 import { RunsService } from './runs.service.ts';
+import { lockProject, syncFiles } from './sync.ts';
 
 class ProjectDto {
   @Text('tên dự án', 200) name: string;
@@ -101,56 +101,19 @@ export class StudioController {
   async remove(@Id() id: string) {
     await this.own(id);
     await this.db.$transaction(async (tx) => {
-      await this.lock(tx, id);
+      await this.idle(tx, id);
       if (await tx.studioRun.count({ where: { projectId: id, status: 'running' } })) fail(409, 'RUN_ACTIVE', 'Hãy dừng Agent trước khi xoá dự án.');
       await tx.studioProject.delete({ where: { id } });
       await audit(tx, 'studio_project.deleted', 'studio_project', id);
     });
   }
 
-  /** Takes over what the folder holds now. A file with accepted changes that also changed on disk is reported and left alone. */
   @Post('projects/:id/files') @Allow('studio.use') @HttpCode(200)
   async upload(@Id() id: string, @Body() { files, allPaths }: UploadDto) {
     await this.own(id);
     return this.db.$transaction(async (tx) => {
-      await this.lock(tx, id);
-      const known = new Map((await tx.studioFile.findMany({ where: { projectId: id } })).map((file) => [file.path, file]));
-      const names = new Map([...known.keys()].map((path) => [samePath(path), path]));
-      const skipped: { path: string; reason: string }[] = [];
-      const conflicts: string[] = [];
-      const added: Prisma.StudioFileCreateManyInput[] = [];
-      const drop: string[] = [];
-      for (const { path, content } of files) {
-        const row = known.get(path);
-        const twin = names.get(samePath(path));
-        const reason = pathProblem(path) ?? contentProblem(content) ?? (twin !== undefined && twin !== path ? `Trùng tên với ${twin}.` : null);
-        if (reason) {
-          skipped.push({ path: path.slice(0, LIMITS.pathLength), reason });
-          if (row && row.content === row.diskContent) drop.push(row.id);
-          continue;
-        }
-        names.set(samePath(path), path);
-        if (!row) added.push({ projectId: id, path, diskContent: content, content });
-        else if (content !== row.diskContent) {
-          if (row.content === row.diskContent || row.content === content) await tx.studioFile.update({ where: { id: row.id }, data: { diskContent: content, content } });
-          else conflicts.push(path);
-        }
-      }
-      await tx.studioFile.createMany({ data: added });
-      if (allPaths) {
-        const onDisk = new Set(allPaths);
-        for (const row of known.values()) {
-          if (row.diskContent === null || onDisk.has(row.path)) continue;
-          if (row.content === row.diskContent || row.content === null) drop.push(row.id);
-          else conflicts.push(row.path);
-        }
-      }
-      await tx.studioFile.deleteMany({ where: { id: { in: drop } } });
-      const [total] = await tx.$queryRaw<{ files: number; bytes: number }[]>`
-        SELECT count(*)::int AS files, coalesce(sum(octet_length(coalesce(content, disk_content))), 0)::float8 AS bytes FROM studio_files WHERE project_id = ${id}::uuid`;
-      if (total!.files > LIMITS.files || total!.bytes > LIMITS.totalBytes) rule(`Dự án vượt giới hạn ${LIMITS.files} file hoặc ${LIMITS.totalBytes / 1_000_000} MB. Hãy chọn thư mục con.`, 'PROJECT_TOO_LARGE');
-      if (allPaths) await audit(tx, 'studio_project.synced', 'studio_project', id, { files: total!.files });
-      return { skipped, conflicts };
+      await this.idle(tx, id);
+      return syncFiles(tx, id, files, allPaths);
     }, { timeout: 60_000 });
   }
 
@@ -173,7 +136,7 @@ export class StudioController {
   async written(@Id() id: string, @Body() { files }: SyncedDto) {
     await this.own(id);
     await this.db.$transaction(async (tx) => {
-      await this.lock(tx, id);
+      await lockProject(tx, id);
       const rows = new Map((await tx.studioFile.findMany({ where: { projectId: id, path: { in: files.map((file) => file.path) } } })).map((row) => [row.path, row]));
       for (const file of files) {
         const row = rows.get(file.path);
@@ -200,7 +163,8 @@ export class StudioController {
 
   @Post('projects/:id/runs') @Allow('studio.use') @HttpCode(202) @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async start(@Id() id: string, @Body() { agentId, request }: RunDto) {
-    return this.runs.start(await this.own(id), agentId, request);
+    const { id: runId } = await this.runs.start(await this.own(id), agentId, request);
+    return { id: runId };
   }
 
   @Get('runs/:id') @Allow('studio.use')
@@ -226,7 +190,7 @@ export class StudioController {
   async decide(@Id() id: string, @Body() { accept }: DecisionDto) {
     const { run: { projectId } } = found(await this.db.studioChange.findFirst({ where: { id, run: { project: { ownerId: currentUser().id } } }, include: { run: true } }));
     return this.db.$transaction(async (tx) => {
-      await this.lock(tx, projectId);
+      await this.idle(tx, projectId);
       const change = await tx.studioChange.findUniqueOrThrow({ where: { id } });
       const wasAccepted = change.decision === 'accepted';
       if (accept !== wasAccepted) {
@@ -247,8 +211,10 @@ export class StudioController {
   private async own(id: string) {
     return found(await this.db.studioProject.findFirst({ where: { id, ownerId: currentUser().id } }));
   }
-  private lock(tx: Db, id: string) {
-    return tx.$queryRaw`SELECT id FROM studio_projects WHERE id = ${id}::uuid FOR UPDATE`;
+  /** Locks the project. While an automatic job works on it, its files and decisions stay as the job found them. */
+  private async idle(tx: Db, id: string) {
+    await lockProject(tx, id);
+    if (await tx.automationCodeRun.count({ where: { projectId: id, status: 'running' } })) fail(409, 'RUN_ACTIVE', 'Một quy trình tự động đang làm việc trong dự án này. Hãy đợi xong hoặc dừng ở Automation Studio.');
   }
   private changed(id: string) {
     return this.db.$queryRaw<{ path: string; content: string | null; diskContent: string | null }[]>`

@@ -1,5 +1,5 @@
 // Shared steps for creating skill versions and moving them through their life.
-import { can } from '../../common/access.ts';
+import { can, isSoloAdmin } from '../../common/access.ts';
 import { currentUser } from '../../common/context.ts';
 import { fail, found, rule } from '../../common/errors.ts';
 import type { Db } from '../../db/prisma.service.ts';
@@ -53,7 +53,7 @@ export function needState(version: SkillVersion, ...states: LifecycleState[]) {
 
 /** Nobody decides about content they brought in themselves, whatever roles they hold. */
 export function needIndependence(version: SkillVersion) {
-  if (version.createdById === currentUser().id) fail(403, 'SEPARATION_OF_DUTIES', 'Bạn là người tạo version này nên không được đánh giá, duyệt hay phát hành nó.');
+  if (version.createdById === currentUser().id && !isSoloAdmin(currentUser())) fail(403, 'SEPARATION_OF_DUTIES', 'Bạn là người tạo version này nên không được đánh giá, duyệt hay phát hành nó.');
 }
 
 export async function addVersion(

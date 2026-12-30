@@ -23,11 +23,13 @@ const version = computed(() => data.value?.version);
 const review = computed(() => version.value?.review);
 const state = computed(() => version.value?.lifecycleState as string);
 const isOwn = computed(() => version.value?.createdById === session.me?.id);
+/** The server refuses decisions about one's own work, unless one person runs the library alone. */
+const mayDecide = computed(() => !isOwn.value || !!session.me?.isSoloAdmin);
 const inReview = computed(() => state.value === 'review' || state.value === 'approved');
 const chosen = ref(0);
 const file = computed(() => version.value?.files[chosen.value]);
 
-const forms = computed(() => (inReview.value && !isOwn.value ? ([['license', 'review.license', 'Đánh giá license'], ['security', 'review.security', 'Đánh giá security'], ['evaluation', 'review.evaluate', 'Đánh giá chất lượng']] as const).filter(([, permission]) => session.can(permission)) : []));
+const forms = computed(() => (inReview.value && mayDecide.value ? ([['license', 'review.license', 'Đánh giá license'], ['security', 'review.security', 'Đánh giá security'], ['evaluation', 'review.evaluate', 'Đánh giá chất lượng']] as const).filter(([, permission]) => session.can(permission)) : []));
 const openForm = ref<'license' | 'security' | 'evaluation' | null>(null);
 
 const decisions = {
@@ -37,7 +39,7 @@ const decisions = {
 type Decision = keyof typeof decisions;
 const allowed = computed(() => (Object.keys(decisions) as Decision[]).filter((key) => {
   const [, permission, states] = decisions[key];
-  return session.can(permission) && (states as readonly string[]).includes(state.value) && (key === 'revoke' || !isOwn.value);
+  return session.can(permission) && (states as readonly string[]).includes(state.value) && (key === 'revoke' || mayDecide.value);
 }));
 const deciding = ref<Decision | null>(null);
 const rationale = ref('');

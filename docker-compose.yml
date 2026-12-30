@@ -1,5 +1,30 @@
-# PostgreSQL for development and tests. Reachable from this machine only.
+# PostgreSQL for development and tests. Optional profiles: ollama and automation.
+# Everything is reachable from this machine only.
 name: tic-skills
+
+x-n8n: &n8n
+  image: docker.n8n.io/n8nio/n8n:2.49.9
+  profiles: [automation]
+  restart: unless-stopped
+  security_opt: ['no-new-privileges:true']
+  healthcheck:
+    test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:5678/healthz']
+    interval: 3s
+    timeout: 3s
+    retries: 60
+  # A volume without its key cannot be read again, so n8n never starts with a key it made up.
+  entrypoint: ['/bin/sh', '-c', '[ -n "$$N8N_ENCRYPTION_KEY" ] || { echo "Run: pnpm automation:init"; exit 1; }; exec tini -- /docker-entrypoint.sh']
+
+x-n8n-environment: &n8n-environment
+  TZ: ${AUTOMATION_TIMEZONE:-Asia/Ho_Chi_Minh}
+  GENERIC_TIMEZONE: ${AUTOMATION_TIMEZONE:-Asia/Ho_Chi_Minh}
+  N8N_SECURE_COOKIE: 'false'
+  N8N_DIAGNOSTICS_ENABLED: 'false'
+  N8N_COMMUNITY_PACKAGES_ENABLED: 'false'
+  # Hours that n8n keeps the data of finished runs.
+  EXECUTIONS_DATA_PRUNE: 'true'
+  EXECUTIONS_DATA_MAX_AGE: '168'
+
 services:
   db:
     image: postgres:18-alpine
@@ -19,5 +44,80 @@ services:
       timeout: 3s
       retries: 30
 
+  # One CPU model at a time, only when requested. Keep its weights between restarts.
+  ollama:
+    image: ollama/ollama:0.40.26
+    profiles: [ollama]
+    cpus: 4
+    mem_limit: 2304m
+    security_opt: ['no-new-privileges:true']
+    environment:
+      OLLAMA_HOST: '0.0.0.0:11434'
+      OLLAMA_NO_CLOUD: '1'
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_LOADED_MODELS: '1'
+      OLLAMA_MAX_QUEUE: '3'
+      OLLAMA_KEEP_ALIVE: '1m'
+    ports:
+      - '127.0.0.1:11434:11434'
+    volumes:
+      - ollama:/root/.ollama
+    networks: [ollama]
+    healthcheck:
+      test: ['CMD', 'ollama', 'list']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Approved workflows, with their schedules and real credentials.
+  n8n:
+    <<: *n8n
+    environment:
+      <<: *n8n-environment
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-}
+      WEBHOOK_URL: http://127.0.0.1:${N8N_PORT:-5678}/
+    ports:
+      - '127.0.0.1:${N8N_PORT:-5678}:5678'
+    volumes:
+      - n8n:/home/node/.n8n
+    networks: [automation]
+
+  # Test runs with sample data. It has no way out: no Internet, no computer, no database, and only nodes without network access.
+  n8n-preview:
+    <<: *n8n
+    environment:
+      <<: *n8n-environment
+      N8N_ENCRYPTION_KEY: ${N8N_PREVIEW_ENCRYPTION_KEY:-}
+      EXECUTIONS_DATA_MAX_AGE: '24'
+      # Megabytes. A sample is far smaller.
+      N8N_PAYLOAD_SIZE_MAX: '1'
+      NODES_INCLUDE: '["n8n-nodes-base.webhook","n8n-nodes-base.respondToWebhook","n8n-nodes-base.set","n8n-nodes-base.if","n8n-nodes-base.stopAndError"]'
+    volumes:
+      - n8n_preview:/home/node/.n8n
+    networks: [preview]
+    # Starts with it, so that `up n8n n8n-preview` is enough.
+    depends_on: [n8n-preview-gate]
+
+  # Docker does not publish ports of an internal network, so this passes connections in. It cannot pass any out.
+  n8n-preview-gate:
+    image: docker.n8n.io/n8nio/n8n:2.49.9
+    profiles: [automation]
+    restart: unless-stopped
+    security_opt: ['no-new-privileges:true']
+    entrypoint: ['node', '-e', "const net = require('net'); net.createServer((a) => { const b = net.connect(5678, 'n8n-preview'); a.pipe(b).pipe(a); a.on('error', () => b.destroy()); b.on('error', () => a.destroy()); }).listen(5678)"]
+    ports:
+      - '127.0.0.1:${N8N_PREVIEW_PORT:-5679}:5678'
+    networks: [preview, preview_gate]
+
+networks:
+  ollama:
+  automation:
+  preview:
+    internal: true
+  preview_gate:
+
 volumes:
   db:
+  ollama:
+  n8n:
+  n8n_preview:

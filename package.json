@@ -5,10 +5,17 @@
     "dev": "pnpm db:up && pnpm db:migrate && pnpm --parallel --filter \"./apps/*\" dev",
     "build": "pnpm --filter \"./apps/*\" build",
     "test": "pnpm db:up && pnpm --filter @tic-skills/api test",
-    "test:e2e": "pnpm db:up && pnpm --filter @tic-skills/api build && pnpm --filter @tic-skills/web test:e2e",
+    "test:e2e": "pnpm db:up && pnpm --filter @tic-skills/api build:test && pnpm --filter @tic-skills/web test:e2e",
     "db:up": "docker compose up -d --wait db",
     "db:migrate": "pnpm --filter @tic-skills/api db:migrate",
-    "db:demo": "pnpm --filter @tic-skills/api db:demo"
+    "db:demo": "pnpm --filter @tic-skills/api db:demo",
+    "ollama:up": "docker compose --profile ollama up -d --wait ollama",
+    "ollama:setup": "pnpm ollama:up && docker compose --profile ollama exec -T ollama ollama pull qwen2.5:1.5b && pnpm --filter @tic-skills/api exec node prisma/ollama.ts",
+    "ollama:down": "docker compose --profile ollama stop ollama",
+    "automation:init": "node scripts/automation-init.mjs",
+    "automation:up": "pnpm automation:init && docker compose --profile automation up -d --wait n8n n8n-preview",
+    "automation:down": "docker compose --profile automation stop n8n n8n-preview n8n-preview-gate",
+    "test:automation": "pnpm --filter @tic-skills/api build:test && pnpm --filter @tic-skills/api test:automation"
   },
   "packageManager": "pnpm@11.14.0"
 }

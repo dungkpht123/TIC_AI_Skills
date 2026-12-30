@@ -106,6 +106,49 @@ Trạng thái "Đề xuất" nghĩa là đã triển khai trong Phase 1 và ch�
 **Quyết định:** Chưa có worker hay hàng đợi. Trang web hỏi tiến độ mỗi giây. API khởi động lại thì lượt đang chạy được ghi là lỗi. Khi dừng, trạng thái đổi trong database trước, nên kết quả đến muộn bị bỏ.
 **Khi nào thay:** cần nhiều Agent chạy song song hoặc nhiều người dùng cùng lúc.
 
+## ADR-017 — AI chỉ điền kế hoạch, máy chủ viết workflow n8n
+**Trạng thái:** Theo đặc tả `docs/CLAUDE_CODE_N8N_AUTOMATION.md` (30/12/2026)
+**Quyết định:** Model có đúng hai công cụ: đề xuất kế hoạch và đặt câu hỏi. Kế hoạch chỉ gồm tám kiểu bước trong danh mục. Mỗi kiểu có một bản dịch cố định sang node n8n 2.49.9; mọi biểu thức do máy chủ viết.
+- Model chỉ thấy bí danh và tên kết nối. Địa chỉ, ID nhóm, khoá và đơn hàng không được gửi. Model đám mây cần đồng ý riêng cho từng quy trình.
+- Kết nối mà người dùng đã bỏ bằng tay thì AI không tự chọn lại được.
+- Nguồn đơn lỗi, thiếu trường hoặc trả quá 10.000 đơn thì dừng, không báo doanh thu bằng 0.
+
+## ADR-018 — Hai n8n tách biệt, bản thử không có đường ra ngoài
+**Trạng thái:** Theo đặc tả
+**Quyết định:** `n8n-preview` nằm trong mạng Docker `internal` và chỉ nạp năm loại node không gọi mạng. Docker không mở cổng cho mạng loại này, nên có thêm `n8n-preview-gate` chỉ chuyển kết nối đi vào.
+- Trước mỗi lượt thử, máy chủ kiểm chứng rằng n8n thử từ chối node gọi mạng. Không từ chối thì không chạy thử.
+- Mỗi lượt thử có webhook và khoá riêng, chạy ba trường hợp (có đơn, không có đơn, dữ liệu hỏng), đối chiếu từng bước với kết quả tính độc lập, rồi xoá sạch. Phần sót lại được dọn khi API khởi động và theo chu kỳ.
+
+## ADR-019 — Dấu vân tay quyết định được bật hay không
+**Trạng thái:** Theo đặc tả
+**Quyết định:** Lượt thử và phê duyệt gắn với mã băm của đúng nội dung sẽ chạy, gồm lịch, múi giờ, cấu hình kết nối và ID thông tin xác thực. Đổi một trong số đó thì phải thử và duyệt lại.
+- Luôn đọc n8n trước khi ghi. Nội dung khác mọi bản đã duyệt là đã bị sửa trực tiếp: báo xung đột, không ghi đè.
+- Tên trong n8n có `[tic:<id>]`, nên mất câu trả lời khi tạo thì lần sau tìm lại được thay vì tạo bản thứ hai.
+- `PUT` của n8n 2.49.9 lên workflow đang bật sẽ công bố ngay. Vì vậy bản nháp chỉ nằm trong TIC AI và n8n chỉ nhận bản đã duyệt.
+**Khác đặc tả:** chủ quy trình được tạm dừng dù không có quyền công bố, vì dừng luôn an toàn. Bật lại vẫn cần quyền.
+
+## ADR-020 — n8n điều phối quy trình code, TIC AI làm từng bước
+**Trạng thái:** Người dùng chọn ngày 30/12/2026: giao việc → AI sửa → test; khởi động bằng nút, commit, webhook; dừng chờ duyệt
+**Quyết định:** n8n quyết định bước kế tiếp (sửa, test, sửa lại, dừng). Mỗi việc có một khoá riêng, hết hiệu lực khi việc kết thúc. n8n không giữ yêu cầu, code, lệnh hay kết quả test.
+- API kiểm tra lại thứ tự bước, số lần sửa và mã băm của kế hoạch đã duyệt, nên workflow bị sửa trong n8n không làm được nhiều hơn mức đã duyệt.
+- Thay đổi của các lần sửa được gộp thành một đề xuất trong Development Studio. Không có bước tự ghi vào thư mục, commit hay push.
+- Commit được Git hook gửi bằng `git archive`. Máy chủ vẫn không mở đường dẫn nào trên máy người dùng (ADR-014 giữ nguyên).
+- Hai mẫu doanh thu được giữ lại, xếp sau mẫu code.
+
+## ADR-021 — Code AI viết chỉ chạy trong container không có mạng
+**Trạng thái:** Theo ADR-020
+**Quyết định:** Mỗi việc có một container riêng, bỏ hết capability, giới hạn 2 GB RAM, 2 CPU, 512 tiến trình, không gắn thư mục hay Docker socket. Lệnh chuẩn bị chạy với code của chủ dự án và có mạng; mạng bị ngắt trước khi đưa thay đổi của AI vào.
+**Đánh đổi:** AI không thêm được thư viện mới trong lượt chạy. Lệnh chuẩn bị có mạng nên cũng thấy các dịch vụ trên máy, giống như khi bạn tự chạy `npm install`.
+
+## ADR-022 — Một người vận hành: Library Admin làm trọn quy trình
+**Trạng thái:** Đã duyệt, theo yêu cầu của người dùng ngày 30/12/2026
+**Quyết định:**
+- `SOLO_ADMIN=true` trong `apps/api/.env` cho mọi Library Admin có tất cả quyền, và được review, duyệt, phát hành cả version do chính mình tạo hoặc import. Đây là ngoại lệ của ADR-004 và mục 4 của `PROJECT_SPEC.md`.
+- Mặc định tắt. API không khởi động nếu bật cùng `NODE_ENV=production`.
+- Mọi cổng kiểm định vẫn bắt buộc, ở API và ở trigger của database. Audit log ghi từng bước với tên người làm.
+- Các vai trò khác không có thêm quyền nào.
+**Rủi ro còn lại:** không còn người thứ hai phát hiện sai sót. Khi có nhiều người dùng, đặt lại `false`.
+
 ## Điểm không khớp trong bộ đặc tả (chưa sửa file gốc)
 
 1. `templates/skill-template/metadata.json` và `examples/sample-skill/metadata.json` để `null` ở `source.url`, `repository`, `path`, `commitSha`, `digest`, trong khi `schemas/skill-metadata.schema.json` chỉ nhận chuỗi. `scripts/validate_skill.py` không phát hiện vì chỉ kiểm tra khoá bắt buộc. Hệ thống bỏ trường trống thay vì ghi `null`.

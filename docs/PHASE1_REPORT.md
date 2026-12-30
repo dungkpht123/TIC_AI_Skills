@@ -53,3 +53,19 @@ Chạy `pnpm dev` và `pnpm db:demo`. Mật khẩu chung là `DEMO_PASSWORD` tro
 - [ ] `agentadmin`: bật hai nguồn AI, phân công model cho một Agent.
 - [ ] `auditor`: thấy đủ các bước trên trong Audit Logs.
 - [ ] Trả lời các câu hỏi mở trong `DECISIONS.md`.
+
+## Xác minh bổ sung ngày 30/12/2026
+
+| Lệnh | Kết quả thực tế |
+|---|---|
+| `pnpm --filter @tic-skills/api build` | Đạt |
+| `pnpm --filter @tic-skills/web build` | Đạt, gồm `vue-tsc --noEmit` và Vite production build |
+| `pnpm --filter @tic-skills/api exec node --test test/access.test.ts` | 9 đạt, 0 lỗi |
+| `pnpm --filter @tic-skills/api exec node --test test/registry.test.ts` | 12 đạt, 0 lỗi |
+| `pnpm --filter @tic-skills/api exec node --test test/gates.test.ts` | 13 đạt, 0 lỗi |
+
+Tổng cộng 34 test API Phase 1 đạt. Test registry và gates in cảnh báo deprecation từ `pg` về cách gọi `client.query()`; không làm test thất bại.
+
+Playwright Phase 1 chưa được xác minh lại: lần chạy báo cổng `3210` đang được sử dụng; khi kiểm tra tiếp theo, cổng đã không còn listener. Không thử chạy lại vì `apps/api/test/e2e-server.ts` sẽ xoá rồi tạo lại database `tic_skills_e2e`, database này đã tồn tại trước lượt kiểm tra. Database đó được giữ nguyên. Các test API chỉ chạy trên database test riêng `tic_skills_test_access`, `tic_skills_test_registry` và `tic_skills_test_gates`. Cần tách database test E2E an toàn trước khi chạy lại.
+
+Chỉ kiểm tra build và test Phase 1 trong lần này. Phần GitHub/ZIP và các tính năng Studio/Automation đã có sẵn trong workspace không được thay đổi hoặc xác minh ở đây.

@@ -9,7 +9,9 @@
     "start": "node dist/main.js",
     "db:migrate": "prisma generate && prisma migrate deploy && node prisma/seed.ts",
     "db:demo": "node prisma/demo.ts",
-    "test": "pnpm build && node --test test/*.test.ts"
+    "build:test": "prisma generate && tsc --outDir dist-test",
+    "test": "pnpm build:test && node --test test/*.test.ts",
+    "test:automation": "node test/automation/run.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

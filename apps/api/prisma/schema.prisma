@@ -146,17 +146,24 @@ model User {
   teamId             String?  @map("team_id") @db.Uuid
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  team            Team?            @relation(fields: [teamId], references: [id], onDelete: Restrict)
-  sessions        Session[]
-  imports         ImportJob[]
-  versions        SkillVersion[]
-  licenseReviews  LicenseReview[]
-  securityReviews SecurityReview[]
-  evaluations     Evaluation[]
-  approvals       Approval[]
-  auditLogs       AuditLog[]
-  studioProjects  StudioProject[]
-  studioRuns      StudioRun[]
+  team                  Team?                  @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  sessions              Session[]
+  imports               ImportJob[]
+  versions              SkillVersion[]
+  licenseReviews        LicenseReview[]
+  securityReviews       SecurityReview[]
+  evaluations           Evaluation[]
+  approvals             Approval[]
+  auditLogs             AuditLog[]
+  studioProjects        StudioProject[]
+  studioRuns            StudioRun[]
+  automations           AutomationWorkflow[]   @relation("owner")
+  automationReviews     AutomationWorkflow[]   @relation("approver")
+  automationConnections AutomationConnection[]
+  automationRevisions   AutomationRevision[]
+  automationTests       AutomationTest[]
+  automationApprovals   AutomationApproval[]
+  automationOperations  AutomationOperation[]
 
   @@map("users")
 }
@@ -410,17 +417,17 @@ model AiProvider {
 }
 
 model AiModel {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  providerId      String    @map("provider_id") @db.Uuid
+  id              String   @id @default(uuid(7)) @db.Uuid
+  providerId      String   @map("provider_id") @db.Uuid
   name            String
   /// The id the vendor's API expects. Empty until a person has checked it.
-  modelIdentifier String?   @map("model_identifier")
-  enabled         Boolean   @default(true)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  modelIdentifier String?  @map("model_identifier")
+  enabled         Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  provider    AiProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  primaryOf   AiAgent[]  @relation("primary")
-  fallbackOf  AiAgent[]  @relation("fallback")
+  provider   AiProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  primaryOf  AiAgent[]  @relation("primary")
+  fallbackOf AiAgent[]  @relation("fallback")
 
   @@unique([providerId, name])
   @@map("ai_models")
@@ -468,9 +475,10 @@ model StudioProject {
   cloudAllowed Boolean  @default(false) @map("cloud_allowed")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  owner User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  files StudioFile[]
-  runs  StudioRun[]
+  owner    User                @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  files    StudioFile[]
+  runs     StudioRun[]
+  codeRuns AutomationCodeRun[]
 
   @@index([ownerId])
   @@map("studio_projects")
@@ -541,4 +549,269 @@ model StudioChange {
 
   @@unique([runId, path])
   @@map("studio_changes")
+}
+
+enum AutomationConnectionKind {
+  orders_http
+  telegram
+}
+
+/// Where a workflow may read or send. The secret itself is in n8n; this row only names it.
+model AutomationConnection {
+  id           String                   @id @default(uuid(7)) @db.Uuid
+  alias        String                   @unique
+  label        String
+  kind         AutomationConnectionKind
+  config       Json
+  credentialId String                   @map("credential_id")
+  enabled      Boolean                  @default(true)
+  createdById  String                   @map("created_by") @db.Uuid
+  /// People who may choose it, next to the one who made it.
+  sharedWith   String[]                 @map("shared_with") @db.Uuid
+  createdAt    DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@map("automation_connections")
+}
+
+enum AutomationState {
+  off
+  running
+  paused
+  needs_check
+}
+
+model AutomationWorkflow {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  ownerId          String          @map("owner_id") @db.Uuid
+  name             String
+  /// The owner agreed that descriptions may be sent to a model outside this machine.
+  cloudAllowed     Boolean         @default(false) @map("cloud_allowed")
+  /// Chosen by the browser, so a request that is sent twice makes one workflow.
+  requestKey       String          @unique @map("request_key") @db.Uuid
+  state            AutomationState @default(off)
+  /// Why the workflow needs attention.
+  notice           String?
+  liveRevisionId   String?         @unique @map("live_revision_id") @db.Uuid
+  n8nWorkflowId    String?         @unique @map("n8n_workflow_id")
+  /// The secret part of the webhook address.
+  webhookPath      String          @unique @default(uuid(4)) @map("webhook_path") @db.Uuid
+  /// Digest of the key that a Git hook or another program needs to start a code workflow.
+  hookKeyHash      String?         @map("hook_key_hash")
+  /// Someone else who was asked to approve, and the only revision they may see.
+  approverId       String?         @map("approver_id") @db.Uuid
+  reviewRevisionId String?         @map("review_revision_id") @db.Uuid
+  syncedAt         DateTime?       @map("synced_at") @db.Timestamptz(3)
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner        User                  @relation("owner", fields: [ownerId], references: [id], onDelete: Restrict)
+  approver     User?                 @relation("approver", fields: [approverId], references: [id], onDelete: Restrict)
+  liveRevision AutomationRevision?   @relation("live", fields: [liveRevisionId], references: [id], onDelete: Restrict)
+  revisions    AutomationRevision[]  @relation("all")
+  operations   AutomationOperation[]
+  executions   AutomationExecution[]
+  codeRuns     AutomationCodeRun[]
+
+  @@index([ownerId])
+  @@index([approverId])
+  @@map("automation_workflows")
+}
+
+/// Never changes. An edit makes the next number.
+model AutomationRevision {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  workflowId  String   @map("workflow_id") @db.Uuid
+  number      Int
+  plan        Json
+  /// template, form, ai or rollback
+  origin      String
+  createdById String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  workflow  AutomationWorkflow   @relation("all", fields: [workflowId], references: [id], onDelete: Restrict)
+  liveIn    AutomationWorkflow?  @relation("live")
+  createdBy User                 @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  tests     AutomationTest[]
+  approvals AutomationApproval[]
+
+  @@unique([workflowId, number])
+  @@map("automation_revisions")
+}
+
+enum AutomationTestStatus {
+  running
+  passed
+  failed
+}
+
+model AutomationTest {
+  id          String               @id @default(uuid(7)) @db.Uuid
+  revisionId  String               @map("revision_id") @db.Uuid
+  /// Digest of exactly what would run, connections included.
+  digest      String
+  status      AutomationTestStatus @default(running)
+  /// Sample data only.
+  result      Json?
+  error       String?
+  startedById String               @map("started_by") @db.Uuid
+  /// When the temporary workflow was removed from n8n.
+  cleanedAt   DateTime?            @map("cleaned_at") @db.Timestamptz(3)
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt  DateTime?            @map("finished_at") @db.Timestamptz(3)
+
+  revision  AutomationRevision  @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  startedBy User                @relation(fields: [startedById], references: [id], onDelete: Restrict)
+  approval  AutomationApproval?
+
+  @@index([revisionId])
+  @@map("automation_tests")
+}
+
+/// One decision for one passed test.
+model AutomationApproval {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  revisionId   String   @map("revision_id") @db.Uuid
+  testId       String   @unique @map("test_id") @db.Uuid
+  digest       String
+  approvedById String   @map("approved_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  revision   AutomationRevision   @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  test       AutomationTest       @relation(fields: [testId], references: [id], onDelete: Restrict)
+  approvedBy User                 @relation(fields: [approvedById], references: [id], onDelete: Restrict)
+  operation  AutomationOperation?
+
+  @@index([revisionId])
+  @@map("automation_approvals")
+}
+
+enum AutomationOperationKind {
+  design
+  publish
+  pause
+  resume
+}
+
+enum AutomationOperationStatus {
+  pending
+  running
+  done
+  failed
+  /// The answer of n8n is missing. It is read again before anything else is written.
+  needs_check
+}
+
+/// Work that outlives the request that asked for it.
+model AutomationOperation {
+  id            String                    @id @default(uuid(7)) @db.Uuid
+  workflowId    String                    @map("workflow_id") @db.Uuid
+  kind          AutomationOperationKind
+  status        AutomationOperationStatus @default(pending)
+  approvalId    String?                   @unique @map("approval_id") @db.Uuid
+  /// What the owner asked the model for, and what came back.
+  request       String?
+  answer        String?
+  questions     String[]
+  error         String?
+  requestedById String                    @map("requested_by") @db.Uuid
+  createdAt     DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt    DateTime?                 @map("finished_at") @db.Timestamptz(3)
+
+  workflow    AutomationWorkflow  @relation(fields: [workflowId], references: [id], onDelete: Restrict)
+  approval    AutomationApproval? @relation(fields: [approvalId], references: [id], onDelete: Restrict)
+  requestedBy User                @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+
+  @@index([workflowId])
+  @@index([status])
+  @@map("automation_operations")
+}
+
+model AutomationExecution {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  workflowId     String    @map("workflow_id") @db.Uuid
+  /// Always "main" now: test runs are kept with their tests.
+  instance       String    @default("main")
+  n8nExecutionId String    @map("n8n_execution_id")
+  status         String
+  /// The step that failed. The message of n8n stays in n8n, because it can quote data.
+  failedStep     String?   @map("failed_step")
+  startedAt      DateTime  @map("started_at") @db.Timestamptz(3)
+  stoppedAt      DateTime? @map("stopped_at") @db.Timestamptz(3)
+
+  workflow AutomationWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@unique([instance, n8nExecutionId])
+  @@index([workflowId, startedAt])
+  @@map("automation_executions")
+}
+
+enum AutomationCodeTrigger {
+  button
+  webhook
+  commit
+}
+
+enum AutomationCodeStatus {
+  running
+  /// Changes wait for the owner.
+  review
+  /// The checks pass and there is nothing to decide.
+  passed
+  failed
+  cancelled
+}
+
+/// One job of a code workflow. n8n decides what comes next; this row says what was done.
+model AutomationCodeRun {
+  id          String                @id @default(uuid(7)) @db.Uuid
+  workflowId  String                @map("workflow_id") @db.Uuid
+  revisionId  String                @map("revision_id") @db.Uuid
+  projectId   String                @map("project_id") @db.Uuid
+  startedById String                @map("started_by") @db.Uuid
+  /// Chosen by the browser, so a job that is sent twice runs once.
+  requestKey  String?               @unique @map("request_key") @db.Uuid
+  trigger     AutomationCodeTrigger
+  request     String
+  commit      String?
+  status      AutomationCodeStatus  @default(running)
+  /// Digest of the key that n8n gets for this job alone.
+  tokenHash   String                @map("token_hash")
+  /// agent or checks, and how it stands: running, done or error.
+  step        String?
+  stepStatus  String?               @map("step_status")
+  checksOk    Boolean?              @map("checks_ok")
+  /// How often an agent was sent back to mend a failed check.
+  fixes       Int                   @default(0)
+  /// The last run of an agent. It holds all changes of this job.
+  studioRunId String?               @map("studio_run_id") @db.Uuid
+  error       String?
+  /// When n8n last asked.
+  seenAt      DateTime              @default(now()) @map("seen_at") @db.Timestamptz(3)
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt  DateTime?             @map("finished_at") @db.Timestamptz(3)
+
+  workflow AutomationWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  project  StudioProject      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  checks   AutomationCheck[]
+
+  @@index([workflowId])
+  @@index([projectId, status])
+  @@map("automation_code_runs")
+}
+
+model AutomationCheck {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  codeRunId  String    @map("code_run_id") @db.Uuid
+  /// running, passed, failed or error
+  status     String    @default("running")
+  /// The end of what the commands printed. Only the owner sees it.
+  output     String    @default("")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(3)
+
+  codeRun AutomationCodeRun @relation(fields: [codeRunId], references: [id], onDelete: Cascade)
+
+  @@index([codeRunId])
+  @@map("automation_checks")
 }

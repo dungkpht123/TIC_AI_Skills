@@ -35,6 +35,9 @@ You work on a copy of a project folder through the given tools. The owner sees y
 
 const ajv = new Ajv2020({ strict: false });
 
+/** Set when an automatic job gives the work. `continues` is its run before, whose undecided changes this one takes over. */
+export interface Job { startedById: string; continues: string | null }
+
 /** Runs agents in the background, in this process. The database holds everything the page shows. */
 @Injectable()
 export class RunsService implements OnModuleInit, OnModuleDestroy {
@@ -50,7 +53,8 @@ export class RunsService implements OnModuleInit, OnModuleDestroy {
     for (const controller of this.active.values()) controller.abort();
   }
 
-  async start(project: StudioProject, agentId: string, request: string) {
+  /** Finds everything that would stop a run before it starts. */
+  async prepare(project: StudioProject, agentId: string, request: string) {
     const agent = found(await this.db.aiAgent.findUnique({ where: { id: agentId }, include: { primaryModel: { include: { provider: true } } } }));
     if (!Object.hasOwn(roles, agent.slug)) rule('Agent này chưa dùng được trong Studio.');
     const { adapter, identifier, isLocal } = this.models.adapterFor(agent.primaryModel);
@@ -60,21 +64,26 @@ export class RunsService implements OnModuleInit, OnModuleDestroy {
       if (error instanceof AiError) rule(error.message, error.code);
       throw error;
     }
+    return { agent, adapter, identifier };
+  }
 
+  async start(project: StudioProject, agentId: string, request: string, job: Job | null = null) {
+    const { agent, adapter, identifier } = await this.prepare(project, agentId, request);
     const run = await this.db.$transaction(async (tx) => {
       // One at a time for each project, also when two requests arrive together.
       await tx.$queryRaw`SELECT id FROM studio_projects WHERE id = ${project.id}::uuid FOR UPDATE`;
       if (await tx.studioRun.count({ where: { projectId: project.id, status: 'running' } })) fail(409, 'RUN_ACTIVE', 'Một Agent đang làm việc trong dự án này.');
-      if (await tx.studioChange.count({ where: { decision: 'proposed', run: { projectId: project.id } } })) rule('Hãy chấp nhận hoặc bỏ các thay đổi đang chờ trước khi giao việc mới.', 'CHANGES_PENDING');
-      const created = await tx.studioRun.create({ data: { projectId: project.id, startedById: currentUser().id, agentSlug: agent.slug, modelIdentifier: identifier, request } });
+      if (!job && (await tx.automationCodeRun.count({ where: { projectId: project.id, status: 'running' } }))) fail(409, 'RUN_ACTIVE', 'Một quy trình tự động đang làm việc trong dự án này.');
+      if (await tx.studioChange.count({ where: { decision: 'proposed', run: { projectId: project.id, ...(job?.continues && { id: { not: job.continues } }) } } })) rule('Hãy chấp nhận hoặc bỏ các thay đổi đang chờ trước khi giao việc mới.', 'CHANGES_PENDING');
+      const created = await tx.studioRun.create({ data: { projectId: project.id, startedById: job?.startedById ?? currentUser().id, agentSlug: agent.slug, modelIdentifier: identifier, request } });
       await audit(tx, 'studio_run.started', 'studio_run', created.id, { projectId: project.id, agent: agent.slug, model: identifier });
       return created;
     });
     const controller = new AbortController();
     this.active.set(run.id, controller);
     // Not awaited: the page follows the run through the database.
-    void this.work(run, adapter, controller).finally(() => this.active.delete(run.id));
-    return { id: run.id };
+    const done = this.work(run, adapter, controller, job?.continues ?? null).finally(() => this.active.delete(run.id));
+    return { id: run.id, done };
   }
 
   async cancel(runId: string) {
@@ -84,11 +93,12 @@ export class RunsService implements OnModuleInit, OnModuleDestroy {
     if (count) await audit(this.db, 'studio_run.cancelled', 'studio_run', runId);
   }
 
-  private async work(run: { id: string; projectId: string; agentSlug: string; modelIdentifier: string; request: string }, adapter: ModelAdapter, controller: AbortController) {
+  private async work(run: { id: string; projectId: string; agentSlug: string; modelIdentifier: string; request: string }, adapter: ModelAdapter, controller: AbortController, continues: string | null) {
     const timer = setTimeout(() => controller.abort(new AiError('AI_TIMEOUT', `Agent làm quá ${MAX_MINUTES} phút nên đã bị dừng. Hãy chia nhỏ yêu cầu.`)), MAX_MINUTES * 60_000);
     try {
       const files = await this.db.studioFile.findMany({ where: { projectId: run.projectId, content: { not: null } } });
-      const workspace = new Workspace(files.map((file) => [file.path, file.content!]), roles[run.agentSlug]!.canWrite);
+      const earlier = continues ? await this.db.studioChange.findMany({ where: { runId: continues } }) : [];
+      const workspace = new Workspace(files.map((file) => [file.path, file.content!]), roles[run.agentSlug]!.canWrite, earlier);
       const validators = new Map(workspace.tools.map((tool) => [tool.name, ajv.compile(tool.schema)]));
       let turns = 0;
       let tokens = 0;
@@ -116,7 +126,7 @@ export class RunsService implements OnModuleInit, OnModuleDestroy {
         },
       });
       const changes = workspace.changes();
-      await this.finish(run.id, 'completed', { answer: answer || 'Agent không để lại ghi chú.' }, changes);
+      await this.finish(run.id, 'completed', { answer: answer || 'Agent không để lại ghi chú.' }, changes, continues);
     } catch (error) {
       const reason: unknown = controller.signal.aborted ? controller.signal.reason : error;
       if (!(reason instanceof AiError) && !controller.signal.aborted) this.logger.error(`Run ${run.id} failed: ${error instanceof Error ? error.name : 'unknown error'}`);
@@ -127,10 +137,12 @@ export class RunsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private finish(id: string, status: StudioRunStatus, data: { answer?: string; error?: string }, changes: { path: string; before: string | null; after: string | null }[] = []) {
+  private finish(id: string, status: StudioRunStatus, data: { answer?: string; error?: string }, changes: { path: string; before: string | null; after: string | null }[] = [], continues: string | null = null) {
     return this.db.$transaction(async (tx) => {
       const { count } = await tx.studioRun.updateMany({ where: { id, status: 'running' }, data: { ...data, status, finishedAt: new Date() } });
       if (!count) return;
+      // The owner decides once, about the sum of both runs.
+      if (continues) await tx.studioChange.deleteMany({ where: { runId: continues } });
       await tx.studioChange.createMany({ data: changes.map((change) => ({ ...change, runId: id })) });
       await audit(tx, `studio_run.${status}`, 'studio_run', id, { changedFiles: changes.length });
     });

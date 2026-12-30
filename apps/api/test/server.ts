@@ -47,7 +47,7 @@ export class Client {
   }
 }
 
-export async function startServer(name: string) {
+export async function startServer(name: string, env: Record<string, string> = {}) {
   const database = `tic_skills_test_${name}`;
   const ownerUrl = process.env.MIGRATE_DATABASE_URL!;
   // Tests drop databases, so they only ever run against the local container.
@@ -58,6 +58,8 @@ export async function startServer(name: string) {
   Object.assign(process.env, {
     DATABASE_URL: urlFor(process.env.DATABASE_URL!, database), MIGRATE_DATABASE_URL: urlFor(ownerUrl, database),
     NODE_ENV: 'test', OWNER_USERNAME: 'owner', OWNER_PASSWORD: 'Tam-Thoi-2026!',
+    // Whatever apps/api/.env says, a test never reaches the n8n of the developer.
+    SOLO_ADMIN: 'false', AUTOMATION_ENABLED: 'false', N8N_BASE_URL: 'http://127.0.0.1:9', N8N_API_KEY: '', N8N_PREVIEW_BASE_URL: 'http://127.0.0.1:10', N8N_PREVIEW_API_KEY: '', AUTOMATION_TIMEZONE: 'Asia/Ho_Chi_Minh', ...env,
   });
   /** Signs in as the owner of the tables. */
   const db = connect(process.env.MIGRATE_DATABASE_URL!);
@@ -68,13 +70,21 @@ export async function startServer(name: string) {
   /** Signs in with the limited rights of the API. */
   const appDb = connect(process.env.DATABASE_URL!);
 
-  const { createApp } = (await import('../dist/app.js')) as typeof import('../src/app.ts');
+  // Apart from dist, which `pnpm dev` deletes and builds again at every change.
+  const { createApp } = (await import('../dist-test/app.js')) as typeof import('../src/app.ts');
   // A file that loads the configuration too early would send the tests to the developer's database.
-  const { config } = (await import('../dist/config.js')) as typeof import('../src/config.ts');
+  const { config } = (await import('../dist-test/config.js')) as typeof import('../src/config.ts');
   assert.equal(new URL(config.databaseUrl).pathname, `/${database}`);
-  const app = await createApp();
-  await app.listen(0, '127.0.0.1');
+  let app = await createApp();
+  // n8n has to know the address in advance, so its tests choose a port.
+  await app.listen(Number(env.PORT ?? 0), '127.0.0.1');
   const base = `${await app.getUrl()}/api/v1`;
+  /** Stops the API and starts it again at the same address. */
+  async function restart() {
+    await app.close();
+    app = await createApp();
+    await app.listen(Number(new URL(base).port), '127.0.0.1');
+  }
   after(async () => {
     await app.close();
     await Promise.all([db.$disconnect(), appDb.$disconnect()]);
@@ -93,7 +103,7 @@ export async function startServer(name: string) {
     await someone.post('/auth/change-password', { currentPassword: 'Mat-Khau-Tam-1', newPassword: PASSWORD });
     return someone;
   }
-  return { base, db, appDb, client, owner, person };
+  return { base, db, appDb, client, owner, person, restart };
 }
 export type Server = Awaited<ReturnType<typeof startServer>>;
 

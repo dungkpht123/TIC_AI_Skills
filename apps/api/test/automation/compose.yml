@@ -1,0 +1,9 @@
+# Added to docker-compose.yml for tests: an order source and a Telegram that exist only here.
+services:
+  receiver:
+    image: docker.n8n.io/n8nio/n8n:2.49.9
+    profiles: [automation]
+    entrypoint: ['node', '/receiver.mjs']
+    volumes: ['./apps/api/test/automation/receiver.mjs:/receiver.mjs:ro']
+    ports: ['127.0.0.1:5690:8080']
+    networks: [automation]

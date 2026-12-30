@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { audit } from '../db/audit.ts';
 import { PrismaService } from '../db/prisma.service.ts';
 import { Role } from '../generated/prisma/client.ts';
+import { config } from '../config.ts';
 import { context, type CurrentUser } from './context.ts';
 import { fail } from './errors.ts';
 
@@ -34,13 +35,16 @@ export const permissions = {
   'ai.read': everyone,
   'ai.manage': ['platform_owner', 'agent_admin'],
   'studio.use': ['platform_owner', 'agent_admin', 'skill_author'],
+  'automation.use': ['platform_owner', 'agent_admin', 'skill_author'],
+  'automation.publish': ['platform_owner', 'agent_admin'],
   'audit.read': ['platform_owner', 'auditor'],
   'user.manage': ['platform_owner'],
 } satisfies Record<string, Role[]>;
 export type Permission = keyof typeof permissions;
 
+export const isSoloAdmin = (user: Pick<CurrentUser, 'roles'>) => config.soloAdmin && user.roles.includes('library_admin');
 export const can = (user: Pick<CurrentUser, 'roles'>, permission: Permission) =>
-  user.roles.some((role) => (permissions[permission] as Role[]).includes(role));
+  isSoloAdmin(user) || user.roles.some((role) => (permissions[permission] as Role[]).includes(role));
 
 export const SESSION_COOKIE = 'tic_session';
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Put, Query } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
-import { Allow, can } from '../../common/access.ts';
+import { Allow, can, isSoloAdmin } from '../../common/access.ts';
 import { currentUser } from '../../common/context.ts';
 import { Id, OptionalText, PageQuery, slice, Text } from '../../common/dto.ts';
 import { fail, rule } from '../../common/errors.ts';
@@ -146,7 +146,7 @@ export class SkillVersionsController {
   async reviewLicense(@Id() id: string, @Body() { evidencePath, evidenceNote, ...dto }: LicenseReviewDto) {
     const { id: reviewerId } = currentUser();
     await this.record(id, 'review.license', async (tx, version) => {
-      if (version.securityReviews[0]?.reviewerId === reviewerId) fail(403, 'SEPARATION_OF_DUTIES', 'Bạn đã đánh giá security của version này. License phải do người khác đánh giá.');
+      if (version.securityReviews[0]?.reviewerId === reviewerId && !isSoloAdmin(currentUser())) fail(403, 'SEPARATION_OF_DUTIES', 'Bạn đã đánh giá security của version này. License phải do người khác đánh giá.');
       const file = evidencePath ? version.files.find((row) => row.relativePath === evidencePath) : undefined;
       if (evidencePath && !file) rule('File căn cứ license không có trong gói.');
       if (dto.status === 'approved_internal_use' || dto.status === 'approved_redistribution') {
@@ -165,7 +165,7 @@ export class SkillVersionsController {
   async reviewSecurity(@Id() id: string, @Body() { findingNotes, ...dto }: SecurityReviewDto) {
     const { id: reviewerId } = currentUser();
     await this.record(id, 'review.security', async (tx, version) => {
-      if (version.licenseReviews[0]?.reviewerId === reviewerId) fail(403, 'SEPARATION_OF_DUTIES', 'Bạn đã đánh giá license của version này. Security phải do người khác đánh giá.');
+      if (version.licenseReviews[0]?.reviewerId === reviewerId && !isSoloAdmin(currentUser())) fail(403, 'SEPARATION_OF_DUTIES', 'Bạn đã đánh giá license của version này. Security phải do người khác đánh giá.');
       const { scanner, findings } = version.inspectionJson as unknown as Inspection;
       const notes = new Map(findingNotes.map(({ id: finding, note }) => [finding, note]));
       if (dto.status === 'pass' || dto.status === 'pass_with_conditions') {

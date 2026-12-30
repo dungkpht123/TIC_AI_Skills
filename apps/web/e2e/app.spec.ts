@@ -293,3 +293,47 @@ test('Studio: connect a folder, let an agent change it, accept some files and wr
   expect(await author.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await shot(author, 'studio-mobile');
 });
+
+test('automation without n8n: describe, see the steps, change by chat and by form, and learn what is missing', async ({ browser }) => {
+  const author = await signIn(browser, 'author');
+  await author.getByRole('link', { name: 'Automation Studio' }).click();
+  await expect(author.getByRole('region', { name: 'Trạng thái dịch vụ' })).toContainText('Chưa sẵn sàng n8n thật: Chưa bật.');
+  await author.getByRole('link', { name: 'Tạo quy trình' }).click();
+  await author.getByLabel('Yêu cầu').fill('Mỗi ngày lúc 8 giờ sáng theo giờ Việt Nam, lấy đơn đã thanh toán hôm qua, tính tổng doanh thu và gửi báo cáo cho nhóm Kế toán trên Telegram.');
+  await author.getByRole('combobox', { name: /^Agent/ }).selectOption({ label: 'Design Agent (Claude Opus 5.6)' });
+  await expect(button(author, 'Nhờ AI soạn')).toBeDisabled();
+  await button(author, 'Cho phép với quy trình này').click();
+  await button(author, 'Nhờ AI soạn').click();
+
+  const diagram = author.getByRole('region', { name: 'Sơ đồ' });
+  await expect(diagram.getByRole('listitem')).toHaveText([/08:00 hằng ngày.*Asia\/Ho_Chi_Minh/, /Lấy đơn hôm qua.*chưa chọn kết nối/, /Lọc đã thanh toán/, /Đếm và tính tổng/, /Soạn tin/, /Gửi Telegram.*chưa chọn kết nối/]);
+  await expect(diagram).toContainText('Nếu được bật, lần chạy tiếp theo là');
+  await expect(author.getByText('Chưa gửi duyệt được: Chưa chọn nguồn đơn hàng. Chưa chọn nhóm Telegram nhận tin.')).toBeVisible();
+  await expect(button(author, 'Gửi yêu cầu duyệt v1')).toBeDisabled();
+  await shot(author, 'automation-draft');
+
+  await author.getByLabel('Yêu cầu').fill('Đổi giờ thành 8 giờ 30, còn lại giữ nguyên.');
+  await author.getByRole('combobox', { name: /^Agent/ }).selectOption({ label: 'Design Agent (Claude Opus 5.6)' });
+  await button(author, 'Gửi cho AI').click();
+  await expect(author.getByText('Đã đổi giờ chạy thành 08:30.')).toBeVisible();
+  await expect(author.getByRole('group', { name: 'Khác biệt' }).getByRole('listitem')).toHaveText(['Lịch: 08:00 hằng ngày → 08:30 hằng ngày']);
+  // Only the schedule is marked.
+  await expect(diagram.getByText('đã đổi')).toHaveCount(1);
+  await expect(diagram.getByRole('listitem').first()).toContainText('đã đổi');
+
+  await diagram.getByRole('button', { name: /Soạn tin/ }).click();
+  await author.getByLabel('Tiêu đề tin').fill('Doanh thu cửa hàng');
+  await expect(author.getByRole('group', { name: 'Khác biệt' })).toContainText('Thay đổi chưa lưu so với v2');
+  await button(author, 'Lưu thành v3').click();
+  await expect(author.getByRole('group', { name: 'Khác biệt' })).toContainText('v3 khác v2');
+  await button(author, 'Chạy thử v3').click();
+  await expect(author.getByRole('alert')).toContainText('Automation chưa được bật trên máy này');
+  await author.getByRole('tab', { name: 'Phiên bản' }).click();
+  await button(author, 'Quay lại v1').click();
+  await expect(author.getByRole('cell', { name: /^v4/ })).toBeVisible();
+  await expect(diagram).toContainText('08:00 hằng ngày');
+
+  await author.setViewportSize({ width: 390, height: 844 });
+  expect(await author.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await shot(author, 'automation-mobile');
+});

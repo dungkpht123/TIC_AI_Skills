@@ -91,3 +91,27 @@ Chi tiết và danh sách kiểm tra: [docs/PHASE2_REPORT.md](docs/PHASE2_REPORT
 | 3.8 Commit và triển khai | Chưa làm. Ghi về thư mục rồi dùng Git như bình thường |
 
 Chưa kiểm chứng với model thật: máy phát triển chưa có khoá Claude và chưa cài Ollama.
+
+## 8. Automation Studio với n8n
+
+Theo [đặc tả Automation](docs/CLAUDE_CODE_N8N_AUTOMATION.md), quyết định ở ADR-017 đến ADR-019. Migration: `20261230150000_automation`, chỉ thêm bảng mới.
+
+| Mốc | Trạng thái |
+|---|---|
+| 1. Kết nối | Xong. `pnpm dev` vẫn chạy khi chưa bật automation |
+| 2. Tạo và xem trước | Xong với mẫu, biểu mẫu và model giả. **Chưa chạy với model thật** |
+| 3. Thử và bật | Xong trên n8n 2.49.9 thật: webhook, lịch, nguồn HTTP và đích Telegram đều dùng máy nhận giả trong mạng kiểm thử |
+| 4. Vận hành | Xong: phân quyền, mất kết nối, gửi trùng, tạm dừng, khởi động lại, tài liệu |
+
+| Mục nghiệm thu | Bằng chứng (trong `apps/api/test/`) |
+|---|---|
+| Ma trận quyền, chéo tài khoản, sai phiên bản | `access.test.ts`, `automation.test.ts` |
+| Đầu vào thiếu hoặc nguy hiểm, model tắt | `automation-plan.test.ts`, `automation.test.ts` |
+| Tổng 350.000 VND, ngày trống, nửa đêm, nguồn lỗi, không sót bản thử | `automation/webhook.test.ts`, `automation/schedule.test.ts` |
+| Chưa duyệt thì chưa có gì, bấm hai lần chỉ có một quy trình | `automation/webhook.test.ts` |
+| Tự chạy theo lịch khi không có trình duyệt, tạm dừng thì không chạy nữa | `automation/schedule.test.ts` |
+| Mất câu trả lời, sửa trực tiếp trong n8n, khởi động lại API và Docker | `automation/faults.test.ts`, `automation/restart.test.ts` |
+
+**Quy trình code (ADR-020, ADR-021), hướng chính theo yêu cầu ngày 30/12/2026:** giao việc bằng nút, webhook hoặc commit → AI sửa → test trong container → sửa lại có giới hạn → chờ duyệt. Bằng chứng: `automation/code.test.ts` và `apps/web/e2e/automation.spec.ts`. Migration: `20261230170000_code_workflows`. Chưa làm: xếp hàng nhiều việc trên một dự án (việc đến khi dự án đang bận bị từ chối kèm lý do), môi trường ngoài Node.js, Python và .NET.
+
+Chưa kiểm chứng: model thật (chưa có khoá Claude, chưa cài Ollama), Telegram thật, API đơn hàng thật, lệnh `pnpm automation:up` trên dự án đang dùng.

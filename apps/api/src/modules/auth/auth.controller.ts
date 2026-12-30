@@ -4,7 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { hash, verify } from '@node-rs/argon2';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import type { Response } from 'express';
-import { can, DuringPasswordChange, hashToken, type Permission, permissions, Public, SESSION_COOKIE } from '../../common/access.ts';
+import { can, DuringPasswordChange, hashToken, isSoloAdmin, type Permission, permissions, Public, SESSION_COOKIE } from '../../common/access.ts';
 import { context, currentUser, type CurrentUser } from '../../common/context.ts';
 import { Text } from '../../common/dto.ts';
 import { fail, rule } from '../../common/errors.ts';
@@ -32,6 +32,7 @@ const describe = ({ id, username, fullName, roles, teamId, mustChangePassword }:
   id, username, fullName, roles, teamId, mustChangePassword,
   // For showing and hiding buttons. The server checks again on every request.
   permissions: (Object.keys(permissions) as Permission[]).filter((permission) => can({ roles }, permission)),
+  isSoloAdmin: isSoloAdmin({ roles }),
 });
 
 @Controller('auth')

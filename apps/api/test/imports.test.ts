@@ -7,7 +7,7 @@ import { type Item, zip } from './zip-file.ts';
 
 const server = await startServer('imports');
 // Loaded after the server, because it reads the configuration.
-const { blobId, parseRepository, selectFiles } = (await import('../dist/modules/imports/github.adapter.js' as string)) as typeof import('../src/modules/imports/github.adapter.ts');
+const { blobId, parseRepository, selectFiles } = (await import('../dist-test/modules/imports/github.adapter.js' as string)) as typeof import('../src/modules/imports/github.adapter.ts');
 const { db } = server;
 const { admin, license, security, evaluator, domain, publisher, consumer } = await createTeam(server);
 const sources = (await admin.get('/sources?pageSize=100')).data as any[];

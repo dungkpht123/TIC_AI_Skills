@@ -15,15 +15,17 @@ const routes = Object.entries(paths).flatMap(([path, methods]) => Object.keys(me
   return { name, method: method.toUpperCase(), url: path.replace('/api/v1', '').replace('{version}', '1.0.0').replace('{id}', anyId) };
 }));
 
-test('every route but two needs a sign-in', async () => {
+test('every route but these needs a sign-in', async () => {
   assert.ok(routes.length >= 35, `${routes.length} routes`);
   const open = [];
   for (const { name, method, url } of routes) if ((await client().call(method, url, method === 'GET' ? undefined : {})).body?.code !== 'SIGN_IN_REQUIRED') open.push(name);
-  assert.deepEqual(open.sort(), ['GET /health', 'POST /auth/login']);
+  assert.deepEqual(open.sort(), ['GET /automation/code-runs/{id}/steps', 'GET /health', 'POST /auth/login', 'POST /automation/code-runs/{id}/steps', 'POST /automation/hooks/{id}', 'POST /automation/hooks/{id}/commit']);
+  // The four of Automation need a key of their own. Without it they know nothing.
+  for (const [method, url, body] of [['GET', `/automation/code-runs/${anyId}/steps`], ['POST', `/automation/code-runs/${anyId}/steps`, { step: 'agent' }], ['POST', `/automation/hooks/${anyId}`, { request: 'x' }], ['POST', `/automation/hooks/${anyId}/commit?commit=${'a'.repeat(40)}`, {}]] as const) await client().refused(404, 'NOT_FOUND', method, url, body);
 });
 
 test('each role reaches exactly its own routes', async () => {
-  const everyone = ['GET /health', 'GET /catalog/domains', 'GET /catalog/template', 'GET /teams', 'GET /ai/providers', 'GET /ai/agents', 'GET /sources', 'GET /sources/{id}', 'GET /skills', 'GET /skills/{id}', 'GET /skills/{id}/versions', 'GET /skills/{id}/versions/{version}',
+  const everyone = ['GET /health', 'GET /automation/code-runs/{id}/steps', 'POST /automation/code-runs/{id}/steps', 'POST /automation/hooks/{id}', 'POST /automation/hooks/{id}/commit', 'GET /catalog/domains', 'GET /catalog/template', 'GET /teams', 'GET /ai/providers', 'GET /ai/agents', 'GET /sources', 'GET /sources/{id}', 'GET /skills', 'GET /skills/{id}', 'GET /skills/{id}/versions', 'GET /skills/{id}/versions/{version}',
     // These two decide inside, by authorship and state.
     'PATCH /skills/{id}', 'POST /skill-versions/{id}/submit'];
   const oversight = ['GET /imports', 'GET /imports/options', 'GET /imports/{id}', 'GET /review-queue'];
@@ -31,19 +33,24 @@ test('each role reaches exactly its own routes', async () => {
   const ai = ['POST /ai/providers', 'PATCH /ai/providers/{id}', 'POST /ai/providers/{id}/models', 'PATCH /ai/models/{id}', 'PATCH /ai/agents/{id}', 'POST /ai/models/{id}/check'];
   const studio = ['GET /studio/rules', 'GET /studio/projects', 'POST /studio/projects', 'GET /studio/projects/{id}', 'PATCH /studio/projects/{id}', 'DELETE /studio/projects/{id}', 'POST /studio/projects/{id}/files', 'GET /studio/projects/{id}/file',
     'GET /studio/projects/{id}/unwritten', 'POST /studio/projects/{id}/written', 'GET /studio/projects/{id}/export', 'POST /studio/projects/{id}/runs', 'GET /studio/runs/{id}', 'POST /studio/runs/{id}/cancel', 'GET /studio/changes/{id}', 'POST /studio/changes/{id}/decision'];
+  const automation = ['GET /automation/status', 'GET /automation/people', 'GET /automation/connections', 'GET /automation/catalog', 'GET /automation/workflows', 'POST /automation/workflows', 'GET /automation/workflows/{id}', 'PATCH /automation/workflows/{id}',
+    'POST /automation/workflows/{id}/revisions', 'POST /automation/workflows/{id}/review-request', 'POST /automation/revisions/{id}/tests', 'GET /automation/tests/{id}', 'GET /automation/revisions/{id}/export', 'POST /automation/workflows/{id}/pause',
+    'GET /automation/workflows/{id}/executions', 'GET /automation/operations/{id}',
+    'GET /automation/workflows/{id}/code-runs', 'POST /automation/workflows/{id}/code-runs', 'POST /automation/workflows/{id}/hook-key', 'POST /automation/code-runs/{id}/cancel', 'GET /automation/checks/{id}'];
+  const publishing = ['POST /automation/status/check', 'GET /automation/credentials', 'POST /automation/connections', 'PATCH /automation/connections/{id}', 'POST /automation/revisions/{id}/approve-and-enable', 'POST /automation/workflows/{id}/resume'];
   const reject = 'POST /skill-versions/{id}/reject';
   const revoke = 'POST /skill-versions/{id}/revoke';
   const expected = {
-    owner: [owner, [...oversight, ...sources, ...ai, ...studio, revoke, 'GET /audit-logs', 'GET /users', 'POST /users', 'PATCH /users/{id}', 'POST /teams']],
+    owner: [owner, [...oversight, ...sources, ...ai, ...studio, ...automation, ...publishing, revoke, 'GET /audit-logs', 'GET /users', 'POST /users', 'PATCH /users/{id}', 'POST /teams']],
     admin: [team.admin, [...oversight, ...sources, 'POST /imports', 'POST /imports/zip', 'GET /imports/discover']],
-    author: [team.author, ['POST /skills', 'POST /skills/{id}/versions', 'PUT /skill-versions/{id}/draft', ...studio]],
+    author: [team.author, ['POST /skills', 'POST /skills/{id}/versions', 'PUT /skill-versions/{id}/draft', ...studio, ...automation]],
     license: [team.license, [...oversight, reject, revoke, 'POST /skill-versions/{id}/license-review']],
     security: [team.security, [...oversight, reject, revoke, 'POST /skill-versions/{id}/security-review']],
     evaluator: [team.evaluator, [...oversight, reject, 'POST /skill-versions/{id}/evaluations']],
     domain: [team.domain, [...oversight, reject, 'POST /skill-versions/{id}/approve']],
     publisher: [team.publisher, [...oversight, 'POST /skill-versions/{id}/publish']],
     auditor: [team.auditor, [...oversight, 'GET /audit-logs']],
-    agentAdmin: [agentAdmin, [...ai, ...studio]],
+    agentAdmin: [agentAdmin, [...ai, ...studio, ...automation, ...publishing]],
     consumer: [team.consumer, []],
   } as const;
   await Promise.all(Object.entries(expected).map(async ([role, [someone, own]]) => {

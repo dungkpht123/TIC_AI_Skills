@@ -27,6 +27,8 @@ export async function createApp(): Promise<NestExpressApplication> {
   // Room for a skill package of 1 MB after JSON escaping.
   app.useBodyParser('json', { limit: '3mb' });
   app.useBodyParser('raw', { limit: '5mb', type: 'application/zip' });
+  // A commit from a Git hook. It may hold pictures, which are left out afterwards.
+  app.useBodyParser('raw', { limit: '40mb', type: 'application/x-tic-commit' });
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(validation());
   app.useGlobalFilters(new ErrorFilter());
